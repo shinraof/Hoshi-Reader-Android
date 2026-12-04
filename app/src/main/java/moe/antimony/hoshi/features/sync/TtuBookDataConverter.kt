@@ -23,6 +23,7 @@ import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.EpubChapter
 import moe.antimony.hoshi.epub.EpubTocItem
+import moe.antimony.hoshi.epub.withoutPublisherTags
 
 @Singleton
 class TtuBookDataConverter @Inject constructor(
@@ -126,6 +127,7 @@ class TtuBookDataConverter @Inject constructor(
                 cover = coverFile?.let { "Books/$folderName/${stagedBookRoot.resolve(it.name.sanitizeImportedBookFolderName()).name}" },
                 folder = folderName,
                 lastAccess = bookRepository.currentAppleReferenceDateSeconds(),
+                renamedTitle = staticData.title.withoutPublisherTags(),
                 epub = epubName,
             )
             bookRepository.saveMetadata(stagedBookRoot, metadata)

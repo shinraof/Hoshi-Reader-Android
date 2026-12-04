@@ -355,6 +355,35 @@ class TtuBookDataConverterTest {
         }
     }
 
+    @Test
+    fun importBookDataStripsPublisherTagsIntoRenamedTitleWhilePreservingSyncTitle() = runBlocking {
+        val repository = BookRepository(tempFolder.root)
+        val converter = TtuBookDataConverter(repository, EpubBookParser(), tempFolder.root)
+        val rawTitle = "ソードアート・オンライン1 【電子特別版】 (電撃文庫)"
+        val archive = tempFolder.newFile("tagged-ttu-bookdata.zip")
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            zip.writeTextEntry(
+                "staticdata.json",
+                """
+                {
+                  "title": "$rawTitle",
+                  "styleSheet": "",
+                  "elementHtml": "<div id=\"ttu-chap-1\"><p>本文</p></div>",
+                  "sections": [
+                    {"reference":"ttu-chap-1","charactersWeight":1,"label":"Ch1","startCharacter":0,"characters":2,"parentChapter":null}
+                  ]
+                }
+                """.trimIndent(),
+            )
+        }
+
+        val imported = converter.importBookData(archive)
+
+        assertEquals(rawTitle, imported.metadata.title)
+        assertEquals("ソードアート・オンライン1", imported.metadata.renamedTitle)
+        assertEquals("ソードアート・オンライン1", imported.displayTitle)
+    }
+
     private fun writeUnsafeTtuBookDataFixture(destination: File) {
         ZipOutputStream(destination.outputStream()).use { zip ->
             zip.writeTextEntry(
