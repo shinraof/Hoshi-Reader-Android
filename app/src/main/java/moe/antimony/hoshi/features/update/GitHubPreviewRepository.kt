@@ -79,7 +79,7 @@ internal class GitHubPreviewRepository internal constructor(
     }
 
     companion object {
-        private const val Api = "https://api.github.com/repos/HuangAntimony/Hoshi-Reader-Android"
+        private const val Api = "https://api.github.com/repos/shinraof/Hoshi-Reader-Android"
         private const val Marker = "<!-- hoshi-apk-preview -->"
         private val Tag = Regex("apk-preview-([0-9a-f]{7})-[0-9]+-[0-9]+")
         private val Sha = Regex("[0-9a-f]{40}")
