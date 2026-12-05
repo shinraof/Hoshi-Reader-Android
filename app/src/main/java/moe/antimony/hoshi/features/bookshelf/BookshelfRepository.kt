@@ -25,6 +25,7 @@ import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
 import moe.antimony.hoshi.epub.isUuidString
+import moe.antimony.hoshi.epub.resolveImportedRenamedTitle
 import moe.antimony.hoshi.features.sync.GoogleDriveSyncManager
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.features.sync.StatisticsSyncMode
@@ -360,7 +361,8 @@ internal class AndroidBookshelfRepository @Inject constructor(
             cover = bookRepository.metadataCoverPath(root, parsedBook),
             folder = root.name,
             lastAccess = bookRepository.currentAppleReferenceDateSeconds(),
-            renamedTitle = previous?.renamedTitle,
+            // Keep the EPUB title as the TTU sync key; preserve synced/custom titles or strip store tags.
+            renamedTitle = resolveImportedRenamedTitle(parsedBook.title, previous),
             epub = epub,
             profileId = previous?.profileId,
             bookLanguage = previous?.bookLanguage ?: parsedBook.language,
