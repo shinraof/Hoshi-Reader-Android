@@ -354,6 +354,24 @@ class SyncStorage @Inject constructor(
         markPending(folder)
     }
 
+    suspend fun handleBooksChange(folders: Collection<String>) = transaction {
+        val uniqueFolders = folders.distinct()
+        if (uniqueFolders.isEmpty()) return@transaction
+        var dirty = false
+        for (folder in uniqueFolders) {
+            if (state.books[folder] == null) {
+                prepareBook(resolveBookDirectory(folder))
+                dirty = true
+            }
+            if (!state.books.getValue(folder).pending) {
+                updateRecord(folder) { it.copy(pending = true) }
+                dirty = true
+            }
+        }
+        if (dirty) save()
+        onChange?.invoke()
+    }
+
     suspend fun markFileChanged(key: String, fileType: SyncFileType) = transaction {
         updateRecord(key) { it.copy(sources = it.sources + (fileType to System.currentTimeMillis()), pending = true) }
     }

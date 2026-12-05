@@ -20,6 +20,8 @@ import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookSortOption
 import moe.antimony.hoshi.epub.BookReadingState
+import moe.antimony.hoshi.epub.BookTitleTagCleanupCandidate
+import moe.antimony.hoshi.epub.BookTitleTagCleanupResult
 import moe.antimony.hoshi.epub.Bookmark
 import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.EpubBookParser
@@ -85,6 +87,7 @@ internal interface BookshelfRepository {
     suspend fun markRead(entry: BookEntry)
     suspend fun markUnread(entry: BookEntry)
     suspend fun renameBook(entry: BookEntry, title: String?)
+    suspend fun stripPublisherTags(candidates: List<BookTitleTagCleanupCandidate>): BookTitleTagCleanupResult
     suspend fun setBookProfile(entry: BookEntry, profileId: String?)
     suspend fun changeSort(sortOption: BookSortOption)
     suspend fun changeShowReading(showReading: Boolean)
@@ -310,6 +313,12 @@ internal class AndroidBookshelfRepository @Inject constructor(
     override suspend fun renameBook(entry: BookEntry, title: String?) = withContext(ioDispatcher) {
         val metadata = bookRepository.loadMetadata(entry.root) ?: entry.metadata
         bookRepository.saveMetadata(entry.root, metadata.copy(renamedTitle = title, modified = System.currentTimeMillis()))
+    }
+
+    override suspend fun stripPublisherTags(
+        candidates: List<BookTitleTagCleanupCandidate>,
+    ): BookTitleTagCleanupResult = bookRepository.stripPublisherTags(candidates) { keys ->
+        hoshiSync.store.handleBooksChange(keys)
     }
 
     override suspend fun setBookProfile(entry: BookEntry, profileId: String?) = withContext(ioDispatcher) {

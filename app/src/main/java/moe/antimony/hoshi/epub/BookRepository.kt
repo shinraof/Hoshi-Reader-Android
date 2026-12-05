@@ -45,6 +45,7 @@ import moe.antimony.hoshi.features.sync.SyncFileType
 import moe.antimony.hoshi.R
 import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.ui.UiText
+import moe.antimony.hoshi.ui.diagnosticMessage
 
 @Singleton
 class BookRepository private constructor(
@@ -76,7 +77,30 @@ class BookRepository private constructor(
         filesDir: File,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         workRegistry: BookWorkRegistry = BookWorkRegistry(),
-    ) : this(filesDir, ioDispatcher, BookStatisticsStore(filesDir, ioDispatcher), workRegistry)
+        clock: BookClock = SystemBookClock,
+    ) : this(
+        filesDir = filesDir,
+        ioDispatcher = ioDispatcher,
+        statisticsStore = BookStatisticsStore(filesDir, ioDispatcher),
+        workRegistry = workRegistry,
+        clock = clock,
+    )
+
+    private constructor(
+        filesDir: File,
+        ioDispatcher: CoroutineDispatcher,
+        statisticsStore: BookStatisticsStore,
+        workRegistry: BookWorkRegistry,
+        clock: BookClock,
+    ) : this(
+        filesDir = filesDir,
+        ioDispatcher = ioDispatcher,
+        fileDataSource = BookFileDataSource(filesDir, ioDispatcher),
+        sidecarDataSource = BookSidecarDataSource(ioDispatcher, statisticsStore.storageLock),
+        clock = clock,
+        statisticsStore = statisticsStore,
+        workRegistry = workRegistry,
+    )
 
     private val archiveExtractor = EpubArchiveExtractor()
     private val importDataSource = BookImportDataSource(filesDir, fileDataSource, ioDispatcher = ioDispatcher, sidecarDataSource = sidecarDataSource)
@@ -169,6 +193,83 @@ class BookRepository private constructor(
         val changed = old != null && (old.displayTitle != metadata.displayTitle || old.author != metadata.author)
         sidecarDataSource.saveMetadata(bookRoot, metadata)
         if (changed || old?.shelves != metadata.shelves || old?.characterCount != metadata.characterCount) onBookChange?.invoke(bookRoot.name.syncKey(), null)
+    }
+
+    internal suspend fun stripPublisherTags(
+        candidates: List<BookTitleTagCleanupCandidate>,
+        onChangedKeys: (suspend (List<String>) -> Unit)? = null,
+    ): BookTitleTagCleanupResult {
+        if (candidates.isEmpty()) return BookTitleTagCleanupResult(updatedCount = 0)
+        return withContext(ioDispatcher) {
+            storageLock.withLock {
+                val uniqueCandidates = candidates.distinctBy { it.root.canonicalFile }
+                val changedKeys = mutableListOf<String>()
+                val failures = mutableListOf<BookTitleTagCleanupFailure>()
+                var skippedCount = 0
+                try {
+                    for (candidate in uniqueCandidates) {
+                        try {
+                            if (!candidate.root.isDirectory) {
+                                skippedCount += 1
+                                continue
+                            }
+                            val metadata = loadMetadata(candidate.root)
+                            if (metadata == null ||
+                                metadata.id != candidate.bookId ||
+                                metadata.displayTitle != candidate.beforeTitle
+                            ) {
+                                skippedCount += 1
+                                continue
+                            }
+                            val (_, nextRenamedTitle) = metadata.cleanedRenamedTitleOrNull() ?: run {
+                                skippedCount += 1
+                                continue
+                            }
+                            val nextModified = maxOf(clock.currentTimeMillis(), (metadata.modified ?: 0L) + 1L)
+                            withContext(NonCancellable) {
+                                sidecarDataSource.saveMetadata(
+                                    candidate.root,
+                                    metadata.copy(
+                                        renamedTitle = nextRenamedTitle,
+                                        modified = nextModified,
+                                    ),
+                                )
+                                changedKeys += candidate.root.name.syncKey()
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Throwable) {
+                            ErrorDiagnosticEvents.buffer.record(
+                                UiText.Resource(R.string.bookshelf_clean_tags_failed),
+                                error,
+                            )
+                            failures += BookTitleTagCleanupFailure(
+                                title = candidate.beforeTitle,
+                                reason = error.diagnosticMessage(),
+                            )
+                        }
+                    }
+                } finally {
+                    if (changedKeys.isNotEmpty()) {
+                        withContext(NonCancellable) {
+                            val keys = changedKeys.toList()
+                            if (onChangedKeys != null) {
+                                onChangedKeys(keys)
+                            } else {
+                                for (key in keys) {
+                                    onBookChange?.invoke(key, null)
+                                }
+                            }
+                        }
+                    }
+                }
+                BookTitleTagCleanupResult(
+                    updatedCount = changedKeys.size,
+                    skippedCount = skippedCount,
+                    failures = failures,
+                )
+            }
+        }
     }
 
     suspend fun coverFile(entry: BookEntry): File? = fileDataSource.coverFile(entry)
@@ -1036,6 +1137,7 @@ class BookSidecarDataSource(
 
 interface BookClock {
     fun currentAppleReferenceDateSeconds(): Double
+    fun currentTimeMillis(): Long = System.currentTimeMillis()
 }
 
 object SystemBookClock : BookClock {
@@ -1043,6 +1145,8 @@ object SystemBookClock : BookClock {
         val now = Instant.now()
         return now.epochSecond.toDouble() + (now.nano.toDouble() / 1_000_000_000.0) - APPLE_REFERENCE_EPOCH_SECONDS
     }
+
+    override fun currentTimeMillis(): Long = System.currentTimeMillis()
 }
 
 private const val METADATA_FILE_NAME = "metadata.json"

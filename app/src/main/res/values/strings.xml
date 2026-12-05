@@ -209,6 +209,27 @@
         <item quantity="one">Created “%1$s” and moved %2$d book.</item>
         <item quantity="other">Created “%1$s” and moved %2$d books.</item>
     </plurals>
+    <string name="bookshelf_clean_publisher_tags">Clean Publisher Tags</string>
+    <string name="bookshelf_clean_tags_all_clean">All book titles are clean.</string>
+    <string name="bookshelf_clean_tags_none">No publisher tags found in existing book titles.</string>
+    <string name="bookshelf_clean_tags_preview_description">Selected titles will be cleaned. Original titles are kept for ッツ Sync and can be changed anytime with Rename.</string>
+    <string name="bookshelf_clean_tags_select_all">Select All</string>
+    <string name="bookshelf_clean_tags_deselect_all">Deselect All</string>
+    <string name="bookshelf_cleaning_tags">Cleaning book titles...</string>
+    <string name="bookshelf_clean_tags_failed">Failed to clean book titles.</string>
+    <string name="bookshelf_clean_tags_failed_list_format">Failed to clean some book titles:\n%1$s</string>
+    <plurals name="bookshelf_clean_tags_found_count">
+        <item quantity="one">%1$d book has publisher tags</item>
+        <item quantity="other">%1$d books have publisher tags</item>
+    </plurals>
+    <plurals name="bookshelf_clean_tags_confirm_action">
+        <item quantity="one">Clean %1$d book</item>
+        <item quantity="other">Clean %1$d books</item>
+    </plurals>
+    <plurals name="bookshelf_clean_tags_completed">
+        <item quantity="one">Cleaned title for %1$d book.</item>
+        <item quantity="other">Cleaned titles for %1$d books.</item>
+    </plurals>
     <string name="dictionary_select_zip_archive">Select a .zip dictionary archive.</string>
     <string name="dictionary_download_failed">Failed to download dictionaries.</string>
     <string name="dictionary_update_failed">Failed to update dictionaries.</string>

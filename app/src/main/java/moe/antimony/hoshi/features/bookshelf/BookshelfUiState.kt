@@ -4,6 +4,7 @@ import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookSortOption
+import moe.antimony.hoshi.epub.BookTitleTagCleanupCandidate
 import moe.antimony.hoshi.ui.UiText
 
 sealed interface ShelfCreationMoveStatus {
@@ -20,6 +21,12 @@ data class ShelfCreationMoveDialogState(
     val bookIds: Set<String>,
     val clearSelectionOnSuccess: Boolean,
     val name: String = "",
+)
+
+data class TitleTagCleanupDialogState(
+    val candidates: List<BookTitleTagCleanupCandidate>,
+    val selectedBookIds: Set<String> = candidates.mapTo(mutableSetOf()) { it.bookId },
+    val isSubmitting: Boolean = false,
 )
 
 data class BookshelfUiState(
@@ -51,6 +58,8 @@ data class BookshelfUiState(
     val canDeleteLocalBookIds: Set<String> = emptySet(),
     val shelfCreationMoveStatus: ShelfCreationMoveStatus = ShelfCreationMoveStatus.Idle,
     val shelfCreationMoveDialog: ShelfCreationMoveDialogState? = null,
+    val titleTagCleanupDialog: TitleTagCleanupDialogState? = null,
+    val titleTagCleanupSnackbar: UiText? = null,
 )
 
 data class RemoteBookEntry(

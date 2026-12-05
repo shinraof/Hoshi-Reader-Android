@@ -10,6 +10,7 @@ import kotlinx.serialization.json.double
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -667,5 +668,155 @@ class BookMetadataStorageTest {
             ),
             storage.loadSasayakiPlayback(root),
         )
+    }
+
+    @Test
+    fun stripPublisherTagsPreservesSyncTitleUpdatesTimestampMonotonicallyAndSkipsStaleCandidates() = runBlocking {
+        val files = Files.createTempDirectory("hoshi-strip-tags").toFile()
+        val fixedClock = object : BookClock {
+            override fun currentAppleReferenceDateSeconds(): Double = 100.0
+            override fun currentTimeMillis(): Long = 5_000L
+        }
+        try {
+            val repository = BookRepository(files, clock = fixedClock)
+            val normalRoot = repository.createBookDirectory("book-normal")
+            val normalTitle = "ソードアート・オンライン1 【電子特別版】 (電撃文庫)"
+            val normalMeta = BookMetadata(
+                id = UUID.randomUUID().toString(),
+                title = normalTitle,
+                folder = normalRoot.name,
+                lastAccess = 10.0,
+                modified = 1_000L,
+            )
+            repository.saveMetadata(normalRoot, normalMeta)
+
+            // Stored `modified` ahead of local clock: cleanup must still advance monotonically.
+            val aheadRoot = repository.createBookDirectory("book-ahead")
+            val aheadTitle = "本好きの下剋上（TOブックスラノベ）"
+            val aheadMeta = BookMetadata(
+                id = UUID.randomUUID().toString(),
+                title = aheadTitle,
+                folder = aheadRoot.name,
+                lastAccess = 20.0,
+                modified = 9_999L,
+            )
+            repository.saveMetadata(aheadRoot, aheadMeta)
+
+            // Stale candidate whose displayTitle changed before confirm (TOCTOU guard).
+            val staleRoot = repository.createBookDirectory("book-stale")
+            val staleMeta = BookMetadata(
+                id = UUID.randomUUID().toString(),
+                title = "転スラ 【電子特典付き】",
+                renamedTitle = "Custom Synced Name",
+                folder = staleRoot.name,
+                lastAccess = 30.0,
+                modified = 2_000L,
+            )
+            repository.saveMetadata(staleRoot, staleMeta)
+
+            val deletedRoot = files.resolve("Books/book-deleted")
+
+            val batchedCalls = mutableListOf<List<String>>()
+            val candidates = listOf(
+                BookEntry(normalRoot, normalMeta).publisherTagCleanupCandidate()!!,
+                // Duplicate entry for same root should be deduplicated.
+                BookEntry(normalRoot, normalMeta).publisherTagCleanupCandidate()!!,
+                BookEntry(aheadRoot, aheadMeta).publisherTagCleanupCandidate()!!,
+                BookTitleTagCleanupCandidate(
+                    bookId = staleMeta.id,
+                    root = staleRoot,
+                    beforeTitle = "転スラ 【電子特典付き】",
+                    afterTitle = "転スラ",
+                ),
+                BookTitleTagCleanupCandidate(
+                    bookId = "deleted-id",
+                    root = deletedRoot,
+                    beforeTitle = "Deleted 【電子特別版】",
+                    afterTitle = "Deleted",
+                ),
+            )
+
+            val result = repository.stripPublisherTags(candidates) { keys ->
+                batchedCalls += keys
+            }
+
+            assertEquals(2, result.updatedCount)
+            assertEquals(2, result.skippedCount)
+            assertTrue(result.failures.isEmpty())
+            assertEquals(listOf(listOf(normalRoot.name, aheadRoot.name)), batchedCalls)
+
+            val updatedNormal = requireNotNull(repository.loadMetadata(normalRoot))
+            assertEquals(normalTitle, updatedNormal.title)
+            assertEquals("ソードアート・オンライン1", updatedNormal.renamedTitle)
+            assertEquals(5_000L, updatedNormal.modified)
+
+            val updatedAhead = requireNotNull(repository.loadMetadata(aheadRoot))
+            assertEquals(aheadTitle, updatedAhead.title)
+            assertEquals("本好きの下剋上", updatedAhead.renamedTitle)
+            assertEquals(10_000L, updatedAhead.modified)
+
+            val untouchedStale = requireNotNull(repository.loadMetadata(staleRoot))
+            assertEquals("Custom Synced Name", untouchedStale.renamedTitle)
+            assertEquals(2_000L, untouchedStale.modified)
+        } finally {
+            files.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stripPublisherTagsIsolatesPerBookFailuresRecordsDiagnosticsAndFallsBackToOnBookChange() = runBlocking {
+        ErrorDiagnosticEvents.buffer.drain()
+        val files = Files.createTempDirectory("hoshi-strip-tags-fail").toFile()
+        val badRoot = files.resolve("Books/book-bad")
+        try {
+            val repository = BookRepository(files)
+            val fallbackEvents = mutableListOf<String>()
+            repository.onBookChange = { key, _ -> fallbackEvents += key }
+
+            badRoot.mkdirs()
+            val badMeta = BookMetadata(
+                id = UUID.randomUUID().toString(),
+                title = "不良書籍 【電子特別版】",
+                folder = badRoot.name,
+                lastAccess = 1.0,
+            )
+            repository.saveMetadata(badRoot, badMeta)
+            fallbackEvents.clear()
+
+            val goodRoot = repository.createBookDirectory("book-good")
+            val goodMeta = BookMetadata(
+                id = UUID.randomUUID().toString(),
+                title = "正常書籍 (電撃文庫)",
+                folder = goodRoot.name,
+                lastAccess = 2.0,
+            )
+            repository.saveMetadata(goodRoot, goodMeta)
+            fallbackEvents.clear()
+
+            assertTrue("Test requires read-only directory failure injection", badRoot.setWritable(false))
+
+            val result = repository.stripPublisherTags(
+                listOf(
+                    BookEntry(badRoot, badMeta).publisherTagCleanupCandidate()!!,
+                    BookEntry(goodRoot, goodMeta).publisherTagCleanupCandidate()!!,
+                ),
+            )
+
+            assertEquals(1, result.updatedCount)
+            assertEquals(1, result.failures.size)
+            assertEquals("不良書籍 【電子特別版】", result.failures.single().title)
+            assertTrue(result.failures.single().reason.isNotBlank())
+            assertEquals(listOf(goodRoot.name), fallbackEvents)
+            assertEquals("正常書籍", repository.loadMetadata(goodRoot)?.renamedTitle)
+            assertEquals(null, repository.loadMetadata(badRoot)?.renamedTitle)
+
+            val recorded = ErrorDiagnosticEvents.buffer.drain()
+            assertEquals(1, recorded.size)
+            assertTrue(recorded.single().error != null)
+        } finally {
+            badRoot.setWritable(true)
+            ErrorDiagnosticEvents.buffer.drain()
+            files.deleteRecursively()
+        }
     }
 }

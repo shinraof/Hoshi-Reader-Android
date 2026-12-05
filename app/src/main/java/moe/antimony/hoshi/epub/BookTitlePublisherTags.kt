@@ -1,5 +1,25 @@
 package moe.antimony.hoshi.epub
 
+import java.io.File
+
+data class BookTitleTagCleanupCandidate(
+    val bookId: String,
+    val root: File,
+    val beforeTitle: String,
+    val afterTitle: String,
+)
+
+data class BookTitleTagCleanupFailure(
+    val title: String,
+    val reason: String,
+)
+
+data class BookTitleTagCleanupResult(
+    val updatedCount: Int,
+    val skippedCount: Int = 0,
+    val failures: List<BookTitleTagCleanupFailure> = emptyList(),
+)
+
 /**
  * Returns this EPUB title without store edition tags and publisher label tags, such as
  * `【電子特別版】`, `(電撃文庫)` or `BOOK☆WALKER限定特典`, or `null` when nothing was removed
@@ -33,6 +53,28 @@ internal fun resolveImportedRenamedTitle(epubTitle: String, previous: BookMetada
     previous?.renamedTitle?.takeIf { it.isNotBlank() }
         ?: previous?.title?.takeIf { it.isNotBlank() && it != epubTitle }
         ?: epubTitle.withoutPublisherTags()
+
+/**
+ * Resolves `(cleanedDisplayTitle, nextRenamedTitle)` for an already-imported book without mutating
+ * [BookMetadata.title]. Returns `null` when [BookMetadata.displayTitle] has no removable tags;
+ * clears `renamedTitle` to `null` if the cleaned title matches [BookMetadata.title].
+ */
+internal fun BookMetadata.cleanedRenamedTitleOrNull(): Pair<String, String?>? {
+    val current = displayTitle.takeIf { it.isNotBlank() } ?: return null
+    val cleaned = current.withoutPublisherTags() ?: return null
+    val nextRenamedTitle = cleaned.takeUnless { it == title }
+    return cleaned to nextRenamedTitle
+}
+
+internal fun BookEntry.publisherTagCleanupCandidate(): BookTitleTagCleanupCandidate? {
+    val (afterTitle, _) = metadata.cleanedRenamedTitleOrNull() ?: return null
+    return BookTitleTagCleanupCandidate(
+        bookId = metadata.id,
+        root = root,
+        beforeTitle = metadata.displayTitle,
+        afterTitle = afterTitle,
+    )
+}
 
 private const val MAX_BRACKET_PASSES = 4
 

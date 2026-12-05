@@ -15,6 +15,10 @@ import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
 import moe.antimony.hoshi.epub.BookMetadata
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookSortOption
+import moe.antimony.hoshi.epub.BookTitleTagCleanupCandidate
+import moe.antimony.hoshi.epub.BookTitleTagCleanupFailure
+import moe.antimony.hoshi.epub.BookTitleTagCleanupResult
+import moe.antimony.hoshi.epub.cleanedRenamedTitleOrNull
 import moe.antimony.hoshi.features.sync.StatisticsSyncMode
 import moe.antimony.hoshi.features.sync.DriveFile
 import moe.antimony.hoshi.features.sync.DriveSyncFiles
@@ -1995,6 +1999,131 @@ class BookshelfViewModelTest {
         )
     }
 
+    @Test
+    fun openTitleTagCleanupPreviewShowsSnackbarWhenAllTitlesAreClean() {
+        val repository = FakeBookshelfRepository(
+            entries = listOf(
+                bookEntry("clean-1"),
+                bookEntry("clean-2").let {
+                    it.copy(metadata = it.metadata.copy(title = "ダンジョン飯", renamedTitle = "Custom"))
+                },
+            ),
+        )
+        val viewModel = BookshelfViewModel(repository, testScope())
+        viewModel.reloadBookEntries()
+
+        viewModel.openTitleTagCleanupPreview()
+
+        assertNull(viewModel.uiState.value.titleTagCleanupDialog)
+        assertEquals(
+            "No publisher tags found in existing book titles.",
+            viewModel.uiState.value.titleTagCleanupSnackbar.testString(),
+        )
+
+        viewModel.consumeTitleTagCleanupSnackbar()
+        assertNull(viewModel.uiState.value.titleTagCleanupSnackbar)
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    @Test
+    fun titleTagCleanupPreviewToggleAndConfirmSubmitsSelectedBooksAndResortsWithoutBlankingShelf() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val gate = CompletableDeferred<Unit>()
+        val zBook = BookEntry(
+            root = File("book-z"),
+            metadata = BookMetadata(
+                id = "id-z",
+                title = "【電子特別版】 アインクラッド",
+                folder = "book-z",
+                lastAccess = 10.0,
+            ),
+        )
+        val mBook = BookEntry(
+            root = File("book-m"),
+            metadata = BookMetadata(
+                id = "id-m",
+                title = "物語 (電撃文庫)",
+                folder = "book-m",
+                lastAccess = 20.0,
+            ),
+        )
+        val repository = FakeBookshelfRepository(
+            entries = listOf(zBook, mBook),
+            settings = BookshelfSettings(sortOption = BookSortOption.Title),
+            stripTagsGate = gate,
+        )
+        val viewModel = BookshelfViewModel(repository, testScope())
+        try {
+            viewModel.reloadBookEntries()
+            runCurrent()
+            assertEquals(listOf("id-z", "id-m"), viewModel.uiState.value.bookEntries.map { it.metadata.id })
+
+            viewModel.openTitleTagCleanupPreview()
+            val preview = requireNotNull(viewModel.uiState.value.titleTagCleanupDialog)
+            assertEquals(2, preview.candidates.size)
+            assertEquals(setOf("id-z", "id-m"), preview.selectedBookIds)
+
+            viewModel.setAllTitleTagCleanupCandidatesSelected(false)
+            assertEquals(emptySet<String>(), viewModel.uiState.value.titleTagCleanupDialog?.selectedBookIds)
+
+            viewModel.setAllTitleTagCleanupCandidatesSelected(true)
+            viewModel.toggleTitleTagCleanupCandidate("id-m")
+            assertEquals(setOf("id-z"), viewModel.uiState.value.titleTagCleanupDialog?.selectedBookIds)
+
+            viewModel.confirmTitleTagCleanup()
+            runCurrent()
+            assertFalse(viewModel.uiState.value.isLoading)
+            assertTrue(viewModel.uiState.value.titleTagCleanupDialog?.isSubmitting == true)
+            assertEquals("Cleaning book titles...", viewModel.uiState.value.blockingProgressMessage.testString())
+
+            gate.complete(Unit)
+            runCurrent()
+
+            assertNull(viewModel.uiState.value.titleTagCleanupDialog)
+            assertNull(viewModel.uiState.value.blockingProgressMessage)
+            assertEquals(listOf(listOf("id-z")), repository.strippedTagCandidates.map { list -> list.map { it.bookId } })
+            // Sorted by displayTitle: "アインクラッド" comes before "物語 (電撃文庫)".
+            assertEquals(listOf("id-z", "id-m"), viewModel.uiState.value.bookEntries.map { it.metadata.id })
+            assertEquals("アインクラッド", viewModel.uiState.value.bookEntries.first().displayTitle)
+            assertEquals("plural:${R.plurals.bookshelf_clean_tags_completed}:1:1", viewModel.uiState.value.titleTagCleanupSnackbar.testString())
+        } finally {
+            viewModel.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun confirmTitleTagCleanupReportsPartialFailuresWhileShowingSuccessSnackbar() {
+        val bookA = BookEntry(
+            root = File("book-a"),
+            metadata = BookMetadata(id = "id-a", title = "本A 【電子特別版】", folder = "book-a", lastAccess = 1.0),
+        )
+        val bookB = BookEntry(
+            root = File("book-b"),
+            metadata = BookMetadata(id = "id-b", title = "本B (電撃文庫)", folder = "book-b", lastAccess = 2.0),
+        )
+        val repository = FakeBookshelfRepository(
+            entries = listOf(bookA, bookB),
+            stripTagsResult = BookTitleTagCleanupResult(
+                updatedCount = 1,
+                failures = listOf(BookTitleTagCleanupFailure("本B (電撃文庫)", "Permission denied")),
+            ),
+        )
+        val viewModel = BookshelfViewModel(repository, testScope())
+        viewModel.reloadBookEntries()
+        viewModel.openTitleTagCleanupPreview()
+
+        viewModel.confirmTitleTagCleanup()
+
+        assertNull(viewModel.uiState.value.titleTagCleanupDialog)
+        assertEquals("plural:${R.plurals.bookshelf_clean_tags_completed}:1:1", viewModel.uiState.value.titleTagCleanupSnackbar.testString())
+        assertEquals(
+            "Failed to clean some book titles:\n本B (電撃文庫): Permission denied",
+            viewModel.uiState.value.errorMessage.testString(),
+        )
+    }
+
     private fun testScope(): CoroutineScope = CoroutineScope(Dispatchers.Unconfined)
 
     private fun bookEntry(id: String): BookEntry =
@@ -2063,6 +2192,8 @@ class BookshelfViewModelTest {
         val createShelfAndMoveGate: CompletableDeferred<Unit>? = null,
         val createShelfAndMoveError: Throwable? = null,
         val coverModeGate: CompletableDeferred<Unit>? = null,
+        var stripTagsGate: CompletableDeferred<Unit>? = null,
+        var stripTagsResult: BookTitleTagCleanupResult? = null,
         private val loadPlans: ArrayDeque<LoadPlan> = ArrayDeque(),
     ) : BookshelfRepository {
         data class LoadPlan(
@@ -2089,6 +2220,7 @@ class BookshelfViewModelTest {
         val showReadingUpdates = mutableListOf<Boolean>()
         val coverModeUpdates = mutableListOf<BookshelfCoverMode>()
         val renamedBooks = mutableListOf<Pair<BookEntry, String?>>()
+        val strippedTagCandidates = mutableListOf<List<BookTitleTagCleanupCandidate>>()
         val profiledBooks = mutableListOf<Pair<BookEntry, String?>>()
 
         override suspend fun loadBooks(
@@ -2233,6 +2365,31 @@ class BookshelfViewModelTest {
             renamedBooks += entry to title
         }
 
+        override suspend fun stripPublisherTags(
+            candidates: List<BookTitleTagCleanupCandidate>,
+        ): BookTitleTagCleanupResult {
+            strippedTagCandidates += candidates
+            stripTagsGate?.await()
+            localUpdateError?.let { throw it }
+            stripTagsResult?.let { return it }
+            val selectedIds = candidates.mapTo(mutableSetOf()) { it.bookId }
+            var updated = 0
+            entries = entries.map { entry ->
+                if (entry.metadata.id in selectedIds) {
+                    val cleaned = entry.metadata.cleanedRenamedTitleOrNull()
+                    if (cleaned != null) {
+                        updated += 1
+                        entry.copy(metadata = entry.metadata.copy(renamedTitle = cleaned.second))
+                    } else {
+                        entry
+                    }
+                } else {
+                    entry
+                }
+            }
+            return BookTitleTagCleanupResult(updatedCount = updated)
+        }
+
         override suspend fun setBookProfile(entry: BookEntry, profileId: String?) {
             profiledBooks += entry to profileId
         }
@@ -2294,6 +2451,10 @@ private fun UiText?.testString(): String? =
             R.string.bookshelf_remote_book_delete_failed -> "Failed to delete book from Google Drive."
             R.string.bookshelf_shelf_name_exists -> "A shelf with this name already exists."
             R.string.bookshelf_create_shelf_failed -> "Failed to create the shelf. Try again."
+            R.string.bookshelf_clean_tags_none -> "No publisher tags found in existing book titles."
+            R.string.bookshelf_cleaning_tags -> "Cleaning book titles..."
+            R.string.bookshelf_clean_tags_failed -> "Failed to clean book titles."
+            R.string.bookshelf_clean_tags_failed_list_format -> "Failed to clean some book titles:\n${args[0]}"
             else -> "resource:$id:${args.joinToString()}"
         }
         is UiText.Plural -> "plural:$id:$quantity:${args.joinToString()}"

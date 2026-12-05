@@ -1,5 +1,6 @@
 package moe.antimony.hoshi.epub
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -125,5 +126,66 @@ class BookTitlePublisherTagsTest {
         // Legacy placeholder with identical tagged title and no rename still gets stripped.
         val legacyPlaceholder = syncedPlaceholder.copy(title = tagged, renamedTitle = null)
         assertEquals(clean, resolveImportedRenamedTitle(tagged, previous = legacyPlaceholder))
+    }
+
+    @Test
+    fun cleanedRenamedTitleOrNullHandlesUnrenamedCustomAndRedundantTitles() {
+        val tagged = "ソードアート・オンライン1 【電子特別版】 (電撃文庫)"
+        val clean = "ソードアート・オンライン1"
+
+        // Unrenamed tagged book sets renamedTitle to cleaned display title.
+        val unrenamedTagged = BookMetadata(id = "1", title = tagged, lastAccess = 0.0)
+        assertEquals(clean to clean, unrenamedTagged.cleanedRenamedTitleOrNull())
+
+        // Clean book and clean custom rename are untouched.
+        assertNull(BookMetadata(id = "2", title = clean, lastAccess = 0.0).cleanedRenamedTitleOrNull())
+        assertNull(
+            BookMetadata(id = "3", title = tagged, renamedTitle = "SAO 1", lastAccess = 0.0)
+                .cleanedRenamedTitleOrNull(),
+        )
+        // Whitespace-only difference without tags is untouched.
+        assertNull(
+            BookMetadata(id = "4", title = clean, renamedTitle = "$clean ", lastAccess = 0.0)
+                .cleanedRenamedTitleOrNull(),
+        )
+        // Tags-only displayTitle is untouched.
+        assertNull(
+            BookMetadata(id = "5", title = "【電子特別版】", lastAccess = 0.0)
+                .cleanedRenamedTitleOrNull(),
+        )
+
+        // Tagged custom rename clears renamedTitle to null if cleaning brings it back to `title`.
+        val taggedRenameMatchingOriginal = BookMetadata(
+            id = "6",
+            title = clean,
+            renamedTitle = "$clean (電撃文庫)",
+            lastAccess = 0.0,
+        )
+        assertEquals(clean to null, taggedRenameMatchingOriginal.cleanedRenamedTitleOrNull())
+
+        // Tagged custom rename keeps non-null renamedTitle when `title` still has tags.
+        val taggedRenameDifferentTitle = BookMetadata(
+            id = "7",
+            title = tagged,
+            renamedTitle = "SAO 1 【電子特典付き】",
+            lastAccess = 0.0,
+        )
+        assertEquals("SAO 1" to "SAO 1", taggedRenameDifferentTitle.cleanedRenamedTitleOrNull())
+
+        // Candidate projection carries bookId, root, beforeTitle, and afterTitle.
+        val root = File("/tmp/books/sao")
+        assertEquals(
+            BookTitleTagCleanupCandidate(
+                bookId = "1",
+                root = root,
+                beforeTitle = tagged,
+                afterTitle = clean,
+            ),
+            BookEntry(root = root, metadata = unrenamedTagged).publisherTagCleanupCandidate(),
+        )
+        assertNull(
+            BookEntry(root = root, metadata = BookMetadata(id = "2", title = clean, lastAccess = 0.0))
+                .publisherTagCleanupCandidate(),
+        )
     }
 }
