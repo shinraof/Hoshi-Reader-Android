@@ -26,6 +26,7 @@ import moe.antimony.hoshi.R
 import moe.antimony.hoshi.epub.BookEntry
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
 import moe.antimony.hoshi.epub.BookSortOption
+import moe.antimony.hoshi.epub.publisherTagCleanupCandidate
 import moe.antimony.hoshi.features.sync.isTransientDriveNetworkFailure
 import moe.antimony.hoshi.features.sync.StatisticsSyncMode
 import moe.antimony.hoshi.features.sync.SyncDirection
@@ -649,6 +650,102 @@ internal class BookshelfViewModel : ViewModel {
         launchBookshelfOperation {
             repository.renameBook(entry, title.trim().takeIf { it.isNotEmpty() })
             reloadBookEntriesSync()
+        }
+    }
+
+    fun openTitleTagCleanupPreview() {
+        val candidates = _uiState.value.bookEntries.mapNotNull { it.publisherTagCleanupCandidate() }
+        if (candidates.isEmpty()) {
+            _uiState.update {
+                it.copy(titleTagCleanupSnackbar = UiText.Resource(R.string.bookshelf_clean_tags_none))
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(titleTagCleanupDialog = TitleTagCleanupDialogState(candidates = candidates))
+        }
+    }
+
+    fun toggleTitleTagCleanupCandidate(bookId: String) {
+        _uiState.update { state ->
+            val dialog = state.titleTagCleanupDialog ?: return@update state
+            if (dialog.isSubmitting) return@update state
+            val nextSelected = if (bookId in dialog.selectedBookIds) {
+                dialog.selectedBookIds - bookId
+            } else {
+                dialog.selectedBookIds + bookId
+            }
+            state.copy(titleTagCleanupDialog = dialog.copy(selectedBookIds = nextSelected))
+        }
+    }
+
+    fun setAllTitleTagCleanupCandidatesSelected(selected: Boolean) {
+        _uiState.update { state ->
+            val dialog = state.titleTagCleanupDialog ?: return@update state
+            if (dialog.isSubmitting) return@update state
+            val nextSelected = if (selected) {
+                dialog.candidates.mapTo(mutableSetOf()) { it.bookId }
+            } else {
+                emptySet()
+            }
+            state.copy(titleTagCleanupDialog = dialog.copy(selectedBookIds = nextSelected))
+        }
+    }
+
+    fun dismissTitleTagCleanupPreview() {
+        _uiState.update { state ->
+            val dialog = state.titleTagCleanupDialog ?: return@update state
+            if (dialog.isSubmitting) return@update state
+            state.copy(titleTagCleanupDialog = null)
+        }
+    }
+
+    fun consumeTitleTagCleanupSnackbar() {
+        _uiState.update { it.copy(titleTagCleanupSnackbar = null) }
+    }
+
+    fun confirmTitleTagCleanup() {
+        val dialog = _uiState.value.titleTagCleanupDialog ?: return
+        if (dialog.isSubmitting) return
+        val selected = dialog.candidates.filter { it.bookId in dialog.selectedBookIds }
+        if (selected.isEmpty()) return
+        _uiState.update {
+            it.copy(titleTagCleanupDialog = dialog.copy(isSubmitting = true))
+        }
+        runLoading(
+            errorPrefix = UiText.Resource(R.string.bookshelf_clean_tags_failed),
+            blockingProgressMessage = UiText.Resource(R.string.bookshelf_cleaning_tags),
+            replaceShelfWithLoading = false,
+            onComplete = {
+                _uiState.update { state ->
+                    state.copy(titleTagCleanupDialog = state.titleTagCleanupDialog?.copy(isSubmitting = false))
+                }
+            },
+        ) {
+            val result = repository.stripPublisherTags(selected)
+            _uiState.update { it.copy(titleTagCleanupDialog = null) }
+            reloadBookEntriesSync()
+            val snackbar = when {
+                result.updatedCount > 0 -> UiText.Plural(
+                    R.plurals.bookshelf_clean_tags_completed,
+                    result.updatedCount,
+                    result.updatedCount,
+                )
+                result.failures.isEmpty() -> UiText.Resource(R.string.bookshelf_clean_tags_none)
+                else -> null
+            }
+            val failureMessage = if (result.failures.isNotEmpty()) {
+                val failureLines = result.failures.joinToString("\n") { "${it.title}: ${it.reason}" }
+                UiText.Resource(R.string.bookshelf_clean_tags_failed_list_format, failureLines)
+            } else {
+                null
+            }
+            _uiState.update { state ->
+                state.copy(
+                    titleTagCleanupSnackbar = snackbar,
+                    errorMessage = failureMessage,
+                )
+            }
         }
     }
 

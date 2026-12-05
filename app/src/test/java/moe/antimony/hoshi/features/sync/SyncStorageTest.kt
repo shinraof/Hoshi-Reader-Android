@@ -361,4 +361,29 @@ class SyncStorageTest {
         assertEquals("Local edit", storage.loadBook("book-a")!!.metadata.value.title)
         assertTrue(storage.state.books.getValue("book-a").pending)
     }
+
+    @Test fun handleBooksChangeMarksMultipleBooksPendingWithSingleNotification() = runBlocking {
+        val rootA = local("book-a")
+        val rootB = local("book-b")
+        storage.prepareLibrary()
+        storage.updateRecord("book-a") { it.copy(pending = false) }
+        storage.updateRecord("book-b") { it.copy(pending = false) }
+        storage.save()
+
+        var notifications = 0
+        storage.onChange = { notifications++ }
+
+        storage.handleBooksChange(listOf("book-a", "book-b", "book-a"))
+
+        assertEquals(1, notifications)
+        assertTrue(storage.state.books.getValue("book-a").pending)
+        assertTrue(storage.state.books.getValue("book-b").pending)
+        assertTrue(rootA.isDirectory && rootB.isDirectory)
+
+        // Reloading from .sync.json verifies the pending flags were persisted in the single save.
+        val reloaded = SyncStorage(temporary.root, repository, Dispatchers.IO)
+        reloaded.reload()
+        assertTrue(reloaded.state.books.getValue("book-a").pending)
+        assertTrue(reloaded.state.books.getValue("book-b").pending)
+    }
 }

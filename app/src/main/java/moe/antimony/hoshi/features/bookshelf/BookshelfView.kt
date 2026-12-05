@@ -73,6 +73,7 @@ import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import moe.antimony.hoshi.ui.HoshiButton as Button
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import moe.antimony.hoshi.ui.HoshiDropdownMenu as DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -141,6 +142,7 @@ import moe.antimony.hoshi.epub.BookRepository
 import moe.antimony.hoshi.epub.BookShelf
 import moe.antimony.hoshi.epub.BookReadingState
 import moe.antimony.hoshi.epub.BookSortOption
+import moe.antimony.hoshi.epub.publisherTagCleanupCandidate
 import moe.antimony.hoshi.features.reader.ReaderSettings
 import moe.antimony.hoshi.features.sync.DriveAuthStatus
 import moe.antimony.hoshi.features.sync.SyncDirection
@@ -276,6 +278,20 @@ fun BookshelfView(
         val bookId = uiState.openReaderBookId ?: return@LaunchedEffect
         onOpenReader(bookId, uiState.openReaderSkipSync)
         booksViewModel.consumeOpenReaderEvent()
+    }
+
+    val publisherTagCleanupCount = remember(uiState.bookEntries) {
+        uiState.bookEntries.count { it.publisherTagCleanupCandidate() != null }
+    }
+    val titleTagCleanupSnackbarMessage = uiState.titleTagCleanupSnackbar?.asString()
+    LaunchedEffect(uiState.titleTagCleanupSnackbar, titleTagCleanupSnackbarMessage) {
+        if (uiState.titleTagCleanupSnackbar != null && titleTagCleanupSnackbarMessage != null) {
+            presentShelfCreationMoveSuccess(
+                message = titleTagCleanupSnackbarMessage,
+                showSnackbar = { snackbarHostState.showSnackbar(it) },
+                consumeSuccess = booksViewModel::consumeTitleTagCleanupSnackbar,
+            )
+        }
     }
 
     val shelfMoveSuccess = uiState.shelfCreationMoveStatus as? ShelfCreationMoveStatus.Succeeded
@@ -588,6 +604,21 @@ fun BookshelfView(
             onRenameShelf = booksViewModel::renameShelf,
             onMoveShelf = booksViewModel::moveShelf,
             onDismiss = { showShelfManagement = false },
+            publisherTagCleanupCount = publisherTagCleanupCount,
+            onCleanPublisherTags = {
+                showShelfManagement = false
+                booksViewModel.openTitleTagCleanupPreview()
+            },
+        )
+    }
+
+    uiState.titleTagCleanupDialog?.let { dialog ->
+        TitleTagCleanupPreviewDialog(
+            dialog = dialog,
+            onToggleCandidate = booksViewModel::toggleTitleTagCleanupCandidate,
+            onSelectAll = booksViewModel::setAllTitleTagCleanupCandidatesSelected,
+            onConfirm = booksViewModel::confirmTitleTagCleanup,
+            onDismiss = booksViewModel::dismissTitleTagCleanupPreview,
         )
     }
 
@@ -2032,6 +2063,8 @@ internal fun ShelfManagementDialog(
     onRenameShelf: (String, String) -> Unit,
     onMoveShelf: (Int, Int) -> Unit,
     onDismiss: () -> Unit,
+    publisherTagCleanupCount: Int = 0,
+    onCleanPublisherTags: () -> Unit = {},
 ) {
     var newShelfName by remember { mutableStateOf("") }
     val newShelfNameScrollState = rememberScrollState()
@@ -2118,6 +2151,42 @@ internal fun ShelfManagementDialog(
                         )
                     }
                 }
+                item(key = "clean-publisher-tags") {
+                    val enabled = publisherTagCleanupCount > 0
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = enabled, onClick = onCleanPublisherTags)
+                            .alpha(if (enabled) 1f else 0.5f)
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.bookshelf_clean_publisher_tags),
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Text(
+                                if (enabled) {
+                                    pluralStringResource(
+                                        R.plurals.bookshelf_clean_tags_found_count,
+                                        publisherTagCleanupCount,
+                                        publisherTagCleanupCount,
+                                    )
+                                } else {
+                                    stringResource(R.string.bookshelf_clean_tags_all_clean)
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        ChevronRightGlyph(
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
                 item(key = "reading-shelf-divider") {
                     HorizontalDivider()
                 }
@@ -2181,6 +2250,124 @@ internal fun ShelfManagementDialog(
         confirmButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.action_done))
+            }
+        },
+    )
+}
+
+@Composable
+internal fun TitleTagCleanupPreviewDialog(
+    dialog: TitleTagCleanupDialogState,
+    onToggleCandidate: (String) -> Unit,
+    onSelectAll: (Boolean) -> Unit,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val selectedCount = dialog.selectedBookIds.size
+    val allSelected = selectedCount == dialog.candidates.size
+    AlertDialog(
+        onDismissRequest = {
+            if (!dialog.isSubmitting) onDismiss()
+        },
+        title = { Text(stringResource(R.string.bookshelf_clean_publisher_tags)) },
+        text = {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                item(key = "description") {
+                    Text(
+                        text = stringResource(R.string.bookshelf_clean_tags_preview_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                item(key = "select-all") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        TextButton(
+                            onClick = { onSelectAll(!allSelected) },
+                            enabled = !dialog.isSubmitting,
+                            contentPadding = PaddingValues(horizontal = 4.dp),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (allSelected) {
+                                        R.string.bookshelf_clean_tags_deselect_all
+                                    } else {
+                                        R.string.bookshelf_clean_tags_select_all
+                                    },
+                                ),
+                            )
+                        }
+                    }
+                }
+                item(key = "divider") {
+                    HorizontalDivider()
+                }
+                itemsIndexed(
+                    items = dialog.candidates,
+                    key = { _, candidate -> candidate.bookId },
+                ) { _, candidate ->
+                    val checked = candidate.bookId in dialog.selectedBookIds
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(enabled = !dialog.isSubmitting) {
+                                onToggleCandidate(candidate.bookId)
+                            }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = null,
+                            enabled = !dialog.isSubmitting,
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = candidate.beforeTitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = candidate.afterTitle,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                enabled = selectedCount > 0 && !dialog.isSubmitting,
+            ) {
+                Text(
+                    pluralStringResource(
+                        R.plurals.bookshelf_clean_tags_confirm_action,
+                        selectedCount,
+                        selectedCount,
+                    ),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !dialog.isSubmitting,
+            ) {
+                Text(stringResource(R.string.action_cancel))
             }
         },
     )

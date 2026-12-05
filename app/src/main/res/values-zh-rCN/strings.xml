@@ -207,6 +207,27 @@
         <item quantity="one">已创建“%1$s”并移动 %2$d 本书。</item>
         <item quantity="other">已创建“%1$s”并移动 %2$d 本书。</item>
     </plurals>
+    <string name="bookshelf_clean_publisher_tags">清理出版商标签</string>
+    <string name="bookshelf_clean_tags_all_clean">所有书籍标题都已整洁。</string>
+    <string name="bookshelf_clean_tags_none">现有书籍标题中未发现出版商标签。</string>
+    <string name="bookshelf_clean_tags_preview_description">将清理所选书籍的标题。原标题会保留用于 ッツ 同步，也可以随时通过重命名修改。</string>
+    <string name="bookshelf_clean_tags_select_all">全选</string>
+    <string name="bookshelf_clean_tags_deselect_all">取消全选</string>
+    <string name="bookshelf_cleaning_tags">正在清理书籍标题...</string>
+    <string name="bookshelf_clean_tags_failed">无法清理书籍标题。</string>
+    <string name="bookshelf_clean_tags_failed_list_format">部分书籍标题清理失败：\n%1$s</string>
+    <plurals name="bookshelf_clean_tags_found_count">
+        <item quantity="one">%1$d 本书包含出版商标签</item>
+        <item quantity="other">%1$d 本书包含出版商标签</item>
+    </plurals>
+    <plurals name="bookshelf_clean_tags_confirm_action">
+        <item quantity="one">清理 %1$d 本</item>
+        <item quantity="other">清理 %1$d 本</item>
+    </plurals>
+    <plurals name="bookshelf_clean_tags_completed">
+        <item quantity="one">已清理 %1$d 本书的标题。</item>
+        <item quantity="other">已清理 %1$d 本书的标题。</item>
+    </plurals>
     <string name="dictionary_select_zip_archive">请选择 .zip 辞典压缩包。</string>
     <string name="dictionary_download_failed">无法下载辞典。</string>
     <string name="dictionary_update_failed">无法更新辞典。</string>
