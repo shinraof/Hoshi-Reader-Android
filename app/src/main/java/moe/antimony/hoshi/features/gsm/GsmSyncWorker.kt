@@ -10,6 +10,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import dagger.Lazy
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 import java.io.IOException
@@ -32,7 +33,7 @@ internal object NoOpGsmSyncScheduler : GsmSyncScheduler {
 
 @Singleton
 internal class WorkManagerGsmSyncScheduler @Inject constructor(
-    private val workManager: WorkManager,
+    private val workManager: Lazy<WorkManager>,
 ) : GsmSyncScheduler {
     override fun enqueueRetry() {
         val request = OneTimeWorkRequestBuilder<GsmSyncWorker>()
@@ -43,7 +44,7 @@ internal class WorkManagerGsmSyncScheduler @Inject constructor(
             )
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        workManager.enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request)
+        workManager.get().enqueueUniqueWork(UNIQUE_WORK_NAME, ExistingWorkPolicy.KEEP, request)
     }
 
     private companion object {
