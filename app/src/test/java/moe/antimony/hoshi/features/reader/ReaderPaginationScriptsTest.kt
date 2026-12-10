@@ -62,6 +62,27 @@ class ReaderPaginationScriptsTest {
     }
 
     @Test
+    fun gsmScriptHonorsEnabledFlagAndDisablesInMeasurementMode() {
+        for (mode in ReaderViewMode.entries) {
+            val enabledScript = ReaderPaginationScripts.shellScriptWithRestoreToken(
+                settings = ReaderSettings(viewMode = mode),
+                restoreToken = "gsm-token",
+                gsmEnabled = true,
+            )
+            val measurementScript = ReaderPaginationScripts.shellScriptWithRestoreToken(
+                settings = ReaderSettings(viewMode = mode),
+                restoreToken = "gsm-measure",
+                measurementOnly = true,
+                gsmEnabled = true,
+            )
+            assertTrue(enabledScript.contains("enabled: true"))
+            assertTrue(measurementScript.contains("enabled: false"))
+            assertFalse(enabledScript.contains("__HOSHI_"))
+            assertFalse(measurementScript.contains("__HOSHI_"))
+        }
+    }
+
+    @Test
     fun previousChapterNavigationTargetsEndLikeIos() {
         val position = ReaderChapterPosition(index = 3)
 

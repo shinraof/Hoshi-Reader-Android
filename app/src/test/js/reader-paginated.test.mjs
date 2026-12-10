@@ -12,6 +12,7 @@ const readerSasayakiUrl = new URL('../../main/assets/hoshi-web/reader/reader-sas
 const readerTextSemanticsUrl = new URL('../../main/assets/hoshi-web/reader/reader-text-semantics.js', import.meta.url);
 const readerDomTextUrl = new URL('../../main/assets/hoshi-web/reader/reader-dom-text.js', import.meta.url);
 const readerMediaSemanticsUrl = new URL('../../main/assets/hoshi-web/reader/reader-media-semantics.js', import.meta.url);
+const readerGsmUrl = new URL('../../main/assets/hoshi-web/reader/reader-gsm.js', import.meta.url);
 
 function readerTextSemanticsSource() {
     return fs.readFileSync(readerTextSemanticsUrl, 'utf8');
@@ -23,6 +24,10 @@ function readerDomTextSource() {
 
 function readerMediaSemanticsSource() {
     return fs.readFileSync(readerMediaSemanticsUrl, 'utf8');
+}
+
+function readerGsmSource() {
+    return fs.readFileSync(readerGsmUrl, 'utf8');
 }
 
 function readerSource(url, options = {}) {
@@ -40,6 +45,8 @@ function readerSource(url, options = {}) {
         .replace('__HOSHI_READER_TEXT_SEMANTICS_SCRIPT__', options.textSemanticsScript ?? readerTextSemanticsSource())
         .replace('__HOSHI_READER_DOM_TEXT_SCRIPT__', options.domTextScript ?? readerDomTextSource())
         .replace('__HOSHI_READER_MEDIA_SEMANTICS_SCRIPT__', options.mediaSemanticsScript ?? readerMediaSemanticsSource())
+        .replace('__HOSHI_READER_GSM_SCRIPT__', options.gsmScript ?? readerGsmSource())
+        .replaceAll('__HOSHI_GSM_ENABLED__', String(options.gsmEnabled ?? false))
         .replaceAll('__HOSHI_INITIAL_CHAPTER_INDEX__', String(options.initialChapterIndex ?? 0))
         .replaceAll('__HOSHI_RESTORE_TOKEN_LITERAL__', JSON.stringify('restore-token'))
         .replaceAll('__HOSHI_CONFIGURE_CONTINUOUS_VIEWPORT__',

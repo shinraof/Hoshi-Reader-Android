@@ -49,6 +49,7 @@ import moe.antimony.hoshi.features.dictionary.DictionarySearchView
 import moe.antimony.hoshi.features.dictionary.DictionaryView
 import moe.antimony.hoshi.features.dictionary.PendingDictionaryLookupRequest
 import moe.antimony.hoshi.features.display.DisplaySettingsScreen
+import moe.antimony.hoshi.features.gsm.GsmSettingsView
 import moe.antimony.hoshi.features.reader.ReaderAppearanceScreen
 import moe.antimony.hoshi.features.reader.ReaderBehaviorScreen
 import moe.antimony.hoshi.features.reader.ReaderFontManager
@@ -328,7 +329,11 @@ fun AppShell(
                         }
                     },
                 )
-                AppRoute.StatisticsSettingsRoute -> StatisticsSettingsView(onClose = ::popRoute)
+                AppRoute.StatisticsSettingsRoute -> StatisticsSettingsView(
+                    onClose = ::popRoute,
+                    onOpenGsmSettings = { statisticsBackStack.add(AppRoute.GsmSettingsRoute) },
+                )
+                AppRoute.GsmSettingsRoute -> GsmSettingsView(onClose = ::popRoute)
                 is AppRoute.StatisticsBookRoute -> StatisticsBookView(folder = route.folder, onClose = ::popRoute)
                 is AppRoute.SettingsDetailRoute -> SettingsDetailDestination(
                     route = route,
@@ -641,7 +646,7 @@ internal fun nextDictionaryFocusRequestKey(
 private fun AppRoute.toMainTab(): MainTab = when (this) {
     AppRoute.MainRoute, AppRoute.BooksRoute -> MainTab.Books
     AppRoute.DictionaryRoute -> MainTab.Dictionary
-    AppRoute.StatisticsRoute, AppRoute.StatisticsSettingsRoute, is AppRoute.StatisticsBookRoute -> MainTab.Statistics
+    AppRoute.StatisticsRoute, AppRoute.StatisticsSettingsRoute, AppRoute.GsmSettingsRoute, is AppRoute.StatisticsBookRoute -> MainTab.Statistics
     AppRoute.SettingsRoute -> MainTab.Settings
     is AppRoute.ReaderRoute -> MainTab.Books
     is AppRoute.SettingsDetailRoute, is AppRoute.DiagnosticsRecordsRoute,

@@ -29,6 +29,8 @@ import moe.antimony.hoshi.features.dictionary.DictionarySettingsRepository
 import moe.antimony.hoshi.features.dictionary.dictionarySettingsRepository
 import moe.antimony.hoshi.features.display.AppDisplaySettingsRepository
 import moe.antimony.hoshi.features.display.appDisplaySettingsRepository
+import moe.antimony.hoshi.features.gsm.GsmSettingsRepository
+import moe.antimony.hoshi.features.gsm.gsmSettingsRepository
 import moe.antimony.hoshi.features.reader.ReaderSettingsRepository
 import moe.antimony.hoshi.features.reader.readerDisplaySettingsMigrationSource
 import moe.antimony.hoshi.features.reader.readerSettingsRepository
@@ -193,6 +195,11 @@ internal object HoshiAppModule {
     @Singleton
     fun provideStatisticsSettingsRepository(@ApplicationContext context: Context): StatisticsSettingsRepository =
         context.statisticsSettingsRepository()
+
+    @Provides
+    @Singleton
+    fun provideGsmSettingsRepository(@ApplicationContext context: Context): GsmSettingsRepository =
+        context.gsmSettingsRepository()
 
     @Provides
     @Singleton

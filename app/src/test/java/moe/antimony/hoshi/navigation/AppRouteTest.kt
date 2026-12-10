@@ -20,6 +20,7 @@ class AppRouteTest {
             "DictionaryRoute",
             "StatisticsRoute",
             "StatisticsSettingsRoute",
+            "GsmSettingsRoute",
             "StatisticsBookRoute",
             "SettingsRoute",
             "SettingsDetailRoute",

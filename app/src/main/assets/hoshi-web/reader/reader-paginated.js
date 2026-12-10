@@ -2,6 +2,7 @@ __HOSHI_READER_VIEWPORT_SCRIPT__
 __HOSHI_READER_TEXT_SEMANTICS_SCRIPT__
 __HOSHI_READER_DOM_TEXT_SCRIPT__
 __HOSHI_READER_MEDIA_SEMANTICS_SCRIPT__
+__HOSHI_READER_GSM_SCRIPT__
 
 window.hoshiReader = {
   pageHeight: 0,
@@ -72,6 +73,7 @@ window.hoshiReader = {
   },
   notifyRestoreComplete: function() {
     this.notifyPageChanged();
+    window.hoshiGsm?.paginated.resetSnapshot();
     window.hoshiParagraph?.animatePage();
     if (window.HoshiReaderRestore && window.HoshiReaderRestore.postMessage) {
       window.HoshiReaderRestore.postMessage(__HOSHI_RESTORE_TOKEN_LITERAL__);
@@ -110,6 +112,7 @@ window.hoshiReader = {
     this.nodeStartOffsets = offsets;
     this.nodeStartRawOffsets = rawOffsets;
     this.indexedTextNodes = entries;
+    window.hoshiGsm?.paginated.invalidateIndex();
     // Wrapping/unwrapping moves text nodes and invalidates live CSS Ranges.
     if (window.hoshiHighlights?.searchRange) window.hoshiHighlights.refreshSearchHighlight();
     this.paginationMetrics = null;
@@ -228,7 +231,17 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
     var scroll = Number(stop && stop.scroll);
     if (!Number.isFinite(scroll)) return null;
     var context = this.getScrollContext();
+    var prevScroll = this.getPagePosition(context);
+    var gsm = window.hoshiGsm?.paginated;
+    var gsmPending = gsm?.peekPending();
     this.setPagePosition(context, scroll);
+    var nextScroll = this.getPagePosition(context);
+    if (nextScroll > prevScroll + 1 && nextScroll - prevScroll <= context.pageSize * 2.1) {
+      gsm?.emit(gsmPending);
+    }
+    if (Math.abs(nextScroll - prevScroll) > 1) {
+      gsm?.resetSnapshot();
+    }
     return this.calculateProgress();
   },
   highlightSasayakiCue: function(cue, reveal) {
@@ -239,10 +252,23 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
       this.ensureSasayakiCueGeometry(cue);
       var geometryRanges = this.cueGeometryRanges.get(cueId) || [];
       if (!geometryRanges.length) return null;
-       this.activeCueId = cueId;
-       var geometryTarget = geometryRanges[0];
-       var didScroll = reveal && geometryTarget && this.scrollToRange(geometryTarget);
-       this.renderSasayakiOverlay();
+      this.activeCueId = cueId;
+      var geometryTarget = geometryRanges[0];
+      var einkContext = reveal ? this.getScrollContext() : null;
+      var einkPrevScroll = einkContext ? this.getPagePosition(einkContext) : 0;
+      var einkGsm = reveal ? window.hoshiGsm?.paginated : null;
+      var einkPending = einkGsm?.peekPending();
+      var didScroll = reveal && geometryTarget && this.scrollToRange(geometryTarget);
+      if (didScroll && einkContext) {
+        var einkNextScroll = this.getPagePosition(einkContext);
+        if (einkNextScroll > einkPrevScroll + 1 && einkNextScroll - einkPrevScroll <= einkContext.pageSize * 2.1) {
+          einkGsm?.emit(einkPending);
+        }
+        if (Math.abs(einkNextScroll - einkPrevScroll) > 1) {
+          einkGsm?.resetSnapshot();
+        }
+      }
+      this.renderSasayakiOverlay();
       var self = this;
       requestAnimationFrame(function() { self.renderSasayakiOverlay(); });
       if (didScroll) return this.calculateProgress();
@@ -263,7 +289,18 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
         range.selectNodeContents(scrollRange);
         scrollRange = range;
       }
+      var inlineContext = this.getScrollContext();
+      var inlinePrevScroll = this.getPagePosition(inlineContext);
+      var inlineGsm = window.hoshiGsm?.paginated;
+      var inlinePending = inlineGsm?.peekPending();
       if (this.scrollToRange(scrollRange)) {
+        var inlineNextScroll = this.getPagePosition(inlineContext);
+        if (inlineNextScroll > inlinePrevScroll + 1 && inlineNextScroll - inlinePrevScroll <= inlineContext.pageSize * 2.1) {
+          inlineGsm?.emit(inlinePending);
+        }
+        if (Math.abs(inlineNextScroll - inlinePrevScroll) > 1) {
+          inlineGsm?.resetSnapshot();
+        }
         return this.calculateProgress();
       }
     }
@@ -807,6 +844,8 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
     window.hoshiParagraph?.finishTextAnimation();
     var context = this.getScrollContext();
     if (context.pageSize <= 0) return "limit";
+    var gsm = window.hoshiGsm?.paginated;
+    var gsmPending = direction === "forward" ? gsm?.takePending() : null;
     var currentScroll = this.getPagePosition(context);
     var metrics = this.paginationMetrics || this.buildPaginationMetrics();
     var minAlignedScroll = metrics.minScroll;
@@ -815,23 +854,36 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
       if (currentScroll < (maxPageScroll - 1)) {
         var targetForward = Math.round((currentScroll + context.pageSize) / context.pageSize) * context.pageSize;
         targetForward = Math.min(targetForward, maxPageScroll);
-        if (targetForward <= (currentScroll + 1)) return "limit";
+        if (targetForward <= (currentScroll + 1)) {
+          if (gsmPending) gsm?.emit(gsmPending);
+          return "limit";
+        }
         this.setPagePosition(context, targetForward);
+        if (gsmPending) gsm?.emit(gsmPending);
+        gsm?.resetSnapshot();
         window.hoshiParagraph?.animatePage();
         return "scrolled";
       }
+      if (gsmPending) gsm?.emit(gsmPending);
       return "limit";
     } else {
       if (currentScroll > (minAlignedScroll + 1)) {
         var targetBack = Math.floor((currentScroll - 1) / context.pageSize) * context.pageSize;
         targetBack = Math.max(minAlignedScroll, targetBack);
         this.setPagePosition(context, targetBack);
+        gsm?.resetSnapshot();
         return "scrolled";
       }
       return "limit";
     }
   }
 };
+window.hoshiGsm?.configure({
+  mode: 'paginated',
+  enabled: __HOSHI_GSM_ENABLED__,
+  restoreToken: __HOSHI_RESTORE_TOKEN_LITERAL__,
+  spine: __HOSHI_INITIAL_CHAPTER_INDEX__
+});
 __HOSHI_READER_PARAGRAPH_SCRIPT__
 window.hoshiParagraph.enabled = __HOSHI_PARAGRAPH_ENABLED__;
 if (window.hoshiParagraph.enabled) window.hoshiParagraph.installTapHandler();

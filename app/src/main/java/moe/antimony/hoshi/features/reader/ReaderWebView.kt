@@ -73,7 +73,9 @@ import moe.antimony.hoshi.features.settings.settingsLoadStates
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettingsUpdate
 import moe.antimony.hoshi.features.tts.*
 import moe.antimony.hoshi.R
+import moe.antimony.hoshi.ui.ErrorDiagnosticEvents
 import moe.antimony.hoshi.ui.ErrorDetailsText
+import moe.antimony.hoshi.ui.UiText
 import moe.antimony.hoshi.ui.withErrorDetails
 import moe.antimony.hoshi.content.ContentLanguageProfile
 import moe.antimony.hoshi.epub.BookEntry
@@ -104,6 +106,7 @@ import moe.antimony.hoshi.features.dictionary.dismissPopupAt
 import moe.antimony.hoshi.features.dictionary.openPopupExternalLink
 import moe.antimony.hoshi.features.dictionary.withLookupPopupVisualOptions
 import moe.antimony.hoshi.features.display.DisplaySettingsSheet
+import moe.antimony.hoshi.features.gsm.GsmSettings
 import moe.antimony.hoshi.features.sasayaki.BookSasayakiPlaybackRepository
 import moe.antimony.hoshi.features.sasayaki.SasayakiAudioRepository
 import moe.antimony.hoshi.features.sasayaki.SasayakiAudiobookInfo
@@ -152,6 +155,7 @@ fun ReaderWebView(
     val context = LocalContext.current
     val appContainer = LocalHoshiUiDependencies.current
     val profileState by appContainer.profileRepository.state.collectAsStateWithLifecycle()
+    val gsmSettings by appContainer.gsmSettingsRepository.settings.collectAsStateWithLifecycle(initialValue = GsmSettings())
     val scope = rememberCoroutineScope()
     val fontManager = appContainer.readerFontManager
     val fontLibraryState by fontManager.libraryState.collectAsStateWithLifecycle()
@@ -629,7 +633,9 @@ fun ReaderWebView(
         statisticsTracker?.start(currentDisplayedCharacter())
         syncStatisticsState()
     }
+    var isReaderForeground by remember { mutableStateOf(true) }
     val hasStatisticsBlockingModal = stateHolder.hasStatisticsBlockingSheet || fullscreenImage != null
+    val gsmActive = isReaderForeground && !hasStatisticsBlockingModal
     LaunchedEffect(statisticsTracker, hasStatisticsBlockingModal) {
         statisticsTracker?.setModalPaused(
             paused = hasStatisticsBlockingModal,
@@ -730,6 +736,7 @@ fun ReaderWebView(
         if (plan.flushAutoSyncExport) {
             onFlushAutoSyncExport()
         }
+        appContainer.gsmRepository.syncPendingOnCloseIfConfigured()
         // Stopping TTS clears its chapter cues. The departing document must not
         // unwrap/normalize them before AndroidView releases the entire WebView.
         (webView as? HoshiReaderWebView)?.beginClose()
@@ -1810,6 +1817,7 @@ fun ReaderWebView(
             syncStatisticsState()
             bookDeleted = true
             onFlushBookmarkSaves()
+            appContainer.gsmRepository.syncPendingOnCloseIfConfigured()
             cancelReaderAutoPage()
             val player = sasayakiPlayer
             player?.stopPlayback()
@@ -1929,6 +1937,7 @@ fun ReaderWebView(
 
     var lastInactiveAtMillis by remember { mutableStateOf<Long?>(null) }
     val currentLifecycleResume = rememberUpdatedState {
+        isReaderForeground = true
         if (ttsAvailable && ttsState.started) ttsState.sentence?.let { sentence -> scope.launch { currentTtsPresenter.value(sentence, false, ReaderTtsPresentationSource.Foreground) } }
         val inactiveAt = lastInactiveAtMillis
         lastInactiveAtMillis = null
@@ -1943,6 +1952,7 @@ fun ReaderWebView(
         resumeStatisticsForLifecycleStartIfNeeded()
     }
     val currentLifecyclePause = rememberUpdatedState {
+        isReaderForeground = false
         lastInactiveAtMillis = SystemClock.elapsedRealtime()
         val plan = readerLifecycleAutoSyncPlan(ReaderLifecycleAutoSyncEvent.Pause)
         if (plan.flushPendingProgressSave) {
@@ -1955,6 +1965,7 @@ fun ReaderWebView(
         if (plan.flushAutoSyncExport) {
             onFlushAutoSyncExport()
         }
+        appContainer.gsmRepository.syncPendingOnCloseIfConfigured()
     }
     val currentLifecycleDispose = rememberUpdatedState {
         flushStatistics()
@@ -1970,6 +1981,7 @@ fun ReaderWebView(
         if (plan.flushAutoSyncExport) {
             onFlushAutoSyncExport()
         }
+        appContainer.gsmRepository.syncPendingOnCloseIfConfigured()
     }
     val lifecycle = view.findViewTreeLifecycleOwner()?.lifecycle
     DisposableEffect(lifecycle) {
@@ -2298,6 +2310,34 @@ fun ReaderWebView(
                             onHighlightChanged = ::changeHighlight,
                             ttsEnabled = ttsEnabled,
                             onTtsReplacementSelected = { selection -> if (ttsEnabled) ttsSelection = selection },
+                            gsmEnabled = gsmSettings.enabled && bookRoot != null,
+                            gsmActive = gsmActive,
+                            onGsmLinesRecorded = { spine, activeDwellSecs, leaveTs, blocks ->
+                                val root = bookRoot
+                                if (gsmSettings.enabled && !applyingBookmark && !bookDeleted && root != null) {
+                                    val resolvedSpine = if (spine >= 0) spine else stateHolder.readerPosition.displayedPosition.index
+                                    val resolvedTitle = bookEntry?.metadata?.displayTitle ?: book.title
+                                    appContainer.appScope.launch {
+                                        try {
+                                            appContainer.gsmRepository.recordLines(
+                                                bookFolder = root.name,
+                                                bookTitle = resolvedTitle,
+                                                spine = resolvedSpine,
+                                                activeDwellSecs = activeDwellSecs,
+                                                leaveTs = leaveTs,
+                                                blocks = blocks,
+                                            )
+                                        } catch (cancelled: CancellationException) {
+                                            throw cancelled
+                                        } catch (error: Exception) {
+                                            ErrorDiagnosticEvents.buffer.record(
+                                                UiText.Resource(R.string.gsm_operation_failed),
+                                                error,
+                                            )
+                                        }
+                                    }
+                                }
+                            },
                             readerPopupBridgeHolder = readerPopupBridgeHolder,
                             readerPopupResourceHandler = readerPopupResourceHandler,
                             readerPopupFrames = readerLookupPopupPayloads,

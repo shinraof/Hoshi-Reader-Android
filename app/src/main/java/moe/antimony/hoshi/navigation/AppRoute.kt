@@ -22,6 +22,9 @@ sealed interface AppRoute : NavKey {
     data object StatisticsSettingsRoute : AppRoute
 
     @Serializable
+    data object GsmSettingsRoute : AppRoute
+
+    @Serializable
     data class StatisticsBookRoute(val folder: String) : AppRoute
 
     @Serializable

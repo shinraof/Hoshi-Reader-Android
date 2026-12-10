@@ -16,6 +16,7 @@ internal data class ReaderWebAssets(
     val readerDomTextJs: String,
     val readerMediaSemanticsJs: String,
     val readerSasayakiJs: String,
+    val readerGsmJs: String = "",
     val highlightsJs: String,
     val readerCss: String,
 ) {
@@ -44,6 +45,7 @@ internal data class ReaderWebAssets(
                 readerDomTextJs = context.readAsset("hoshi-web/reader/reader-dom-text.js"),
                 readerMediaSemanticsJs = context.readAsset("hoshi-web/reader/reader-media-semantics.js"),
                 readerSasayakiJs = context.readAsset("hoshi-web/reader/reader-sasayaki.js"),
+                readerGsmJs = context.readAsset("hoshi-web/reader/reader-gsm.js"),
                 highlightsJs = context.readAsset("hoshi-web/reader/highlights.js"),
                 readerCss = context.readAsset("hoshi-web/reader/reader.css"),
             )

@@ -10,6 +10,7 @@ Release notes before v1.3.0 are in [CHANGELOG_ARCHIVE.md](CHANGELOG_ARCHIVE.md).
 - Boost or reduce playback volume for individual audiobooks. ([#181](https://github.com/HuangAntimony/Hoshi-Reader-Android/issues/181))
 - Automatically strip store edition and publisher label tags (such as `【電子特別版】`, `(電撃文庫)`, and `BOOK☆WALKER限定特典`) from newly imported book display titles while keeping the original title for TTU sync matching.
 - Clean store edition and publisher label tags from already-imported book titles via **Manage Shelves → Clean Publisher Tags**, with a before/after preview and per-book selection before applying.
+- Silently track read lines for GameSentenceMiner in paginated and continuous reading modes and sync batches over LAN or Tailscale (with offline queuing, CSV export, and per-book re-read cycles) via **Statistics Settings → GameSentenceMiner**.
 
 ### Changed
 

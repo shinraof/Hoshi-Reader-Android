@@ -13,8 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import moe.antimony.hoshi.ui.HoshiAlertDialog as AlertDialog
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -54,6 +57,7 @@ import moe.antimony.hoshi.ui.asString
 internal fun StatisticsSettingsView(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenGsmSettings: () -> Unit = {},
     viewModel: StatisticsSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -76,6 +80,7 @@ internal fun StatisticsSettingsView(
             isWorking = state.isWorking,
             onSettingsChange = viewModel::update,
             onClearArchive = viewModel::clearArchive,
+            onOpenGsmSettings = onOpenGsmSettings,
             contentPadding = innerPadding,
         )
     }
@@ -98,6 +103,7 @@ private fun StatisticsSettingsContent(
     archiveSummary: StatisticsArchiveSummary,
     isWorking: Boolean,
     onClearArchive: () -> Unit,
+    onOpenGsmSettings: () -> Unit,
     contentPadding: PaddingValues,
 ) {
     val archivedBookCount = archiveSummary.bookCount
@@ -168,6 +174,23 @@ private fun StatisticsSettingsContent(
                         }
                     },
                     modifier = Modifier.clickable { showResetTimePicker = true },
+                )
+            }
+        }
+        item(key = "gsm") {
+            StatisticsSettingsSection(title = stringResource(R.string.gsm_title)) {
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    headlineContent = { Text(stringResource(R.string.gsm_title)) },
+                    supportingContent = { Text(stringResource(R.string.gsm_settings_entry_summary)) },
+                    trailingContent = {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    modifier = Modifier.clickable(onClick = onOpenGsmSettings),
                 )
             }
         }

@@ -55,6 +55,8 @@ import androidx.webkit.WebViewFeature
 import java.io.File
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.json.Json
 import java.util.UUID
 import java.util.WeakHashMap
 import kotlin.math.abs
@@ -67,6 +69,7 @@ import moe.antimony.hoshi.epub.EpubBook
 import moe.antimony.hoshi.epub.HighlightColor
 import moe.antimony.hoshi.features.dictionary.DictionarySettings
 import moe.antimony.hoshi.features.dictionary.openPopupExternalLink
+import moe.antimony.hoshi.features.gsm.GsmCapturedBlock
 import moe.antimony.hoshi.features.sasayaki.SasayakiSettings
 import moe.antimony.hoshi.webview.applyHoshiWebViewSecurityDefaults
 
@@ -110,6 +113,9 @@ internal fun ChapterWebView(
     onHighlightChanged: (HighlightColor, String, ReaderHighlightResult) -> Unit,
     ttsEnabled: Boolean = false,
     onTtsReplacementSelected: (ReaderSelectionData) -> Unit = {},
+    gsmEnabled: Boolean = false,
+    gsmActive: Boolean = true,
+    onGsmLinesRecorded: (spine: Int, activeDwellSecs: Double, leaveTs: Double, blocks: List<GsmCapturedBlock>) -> Unit = { _, _, _, _ -> },
     readerPopupBridgeHolder: ReaderLookupPopupBridgeCallbackHolder,
     readerPopupResourceHandler: ReaderLookupPopupResourceHandler,
     readerPopupFrames: List<ReaderLookupPopupFramePayload>,
@@ -135,6 +141,7 @@ internal fun ChapterWebView(
     val currentOnReaderInteraction = rememberUpdatedState(onReaderInteraction)
     val currentOnImageTapped = rememberUpdatedState(onImageTapped)
     val currentOnTtsReplacementSelected = rememberUpdatedState(onTtsReplacementSelected)
+    val currentOnGsmLinesRecorded = rememberUpdatedState(onGsmLinesRecorded)
     val currentOnHighlightChanged = rememberUpdatedState(onHighlightChanged)
     val currentReaderPopupResourceHandler = rememberUpdatedState(readerPopupResourceHandler)
     val currentReaderPopupFrames = rememberUpdatedState(readerPopupFrames)
@@ -238,6 +245,7 @@ internal fun ChapterWebView(
         restoreToken = restoreToken,
         assets = readerWebAssets,
         initialChapterIndex = chapterPosition.index,
+        gsmEnabled = gsmEnabled,
     )
     LaunchedEffect(readerWebView, readerAppearanceScript, isWebViewRestoring) {
         if (!isWebViewRestoring) readerWebView?.evaluateJavascript(readerAppearanceScript, null)
@@ -249,6 +257,16 @@ internal fun ChapterWebView(
     }
     LaunchedEffect(readerWebView, restoreToken, readerSettings.usesPageCounts, isWebViewRestoring) {
         readerWebView?.evaluateJavascript("window.hoshiReaderPageReporting = ${readerSettings.usesPageCounts}; window.hoshiReader?.notifyPageChanged?.();", null)
+    }
+    LaunchedEffect(readerWebView, gsmEnabled, isWebViewRestoring) {
+        if (!isWebViewRestoring) {
+            readerWebView?.evaluateJavascript(ReaderPaginationScripts.gsmSetEnabledInvocation(gsmEnabled), null)
+        }
+    }
+    LaunchedEffect(readerWebView, gsmActive, isWebViewRestoring) {
+        if (!isWebViewRestoring) {
+            readerWebView?.evaluateJavascript(ReaderPaginationScripts.gsmSetActiveInvocation(gsmActive), null)
+        }
     }
     val currentOnRestoreAccepted = rememberUpdatedState<(WebView, String) -> ReaderRestoreCompletionAction?> { restoredWebView, reportedRestoreToken ->
         if (!restoredWebView.acceptsReaderUpdates()) return@rememberUpdatedState null
@@ -325,6 +343,12 @@ internal fun ChapterWebView(
                         if (acceptsReaderUpdates) currentOnImageTapped.value(sourceUrl)
                     },
                     "HoshiReaderImage",
+                )
+                addJavascriptInterface(
+                    ReaderGsmBridge(this) { spine, activeDwellSecs, leaveTs, blocks ->
+                        currentOnGsmLinesRecorded.value(spine, activeDwellSecs, leaveTs, blocks)
+                    },
+                    "HoshiGsm",
                 )
                 ReaderLookupPopupWebBridge.install(this, readerPopupBridgeHolder, isActive = { acceptsReaderUpdates })
                 readerWebView = this
@@ -1192,6 +1216,7 @@ internal fun readerSetupScript(
     assets: ReaderWebAssets,
     measurementOnly: Boolean = false,
     initialChapterIndex: Int = 0,
+    gsmEnabled: Boolean = false,
 ): String {
     val eInkMode = readerJavaScriptStringLiteral(if (settings.eInkMode) "true" else "false")
     val contentLanguageTag = readerJavaScriptStringLiteral(contentLanguageProfile.htmlLang)
@@ -1210,6 +1235,7 @@ internal fun readerSetupScript(
         assets = assets,
         measurementOnly = measurementOnly,
         initialChapterIndex = initialChapterIndex,
+        gsmEnabled = gsmEnabled,
     ).scriptTagBody()
     return """
         (async function() {
@@ -1515,6 +1541,33 @@ private class ReaderImageTapBridge(
     }
 }
 
+private val gsmBridgeJson = Json { ignoreUnknownKeys = true }
+
+private class ReaderGsmBridge(
+    private val webView: HoshiReaderWebView,
+    private val onLines: (spine: Int, activeDwellSecs: Double, leaveTs: Double, blocks: List<GsmCapturedBlock>) -> Unit,
+) {
+    @JavascriptInterface
+    fun postLines(
+        restoreToken: String,
+        spine: Int,
+        activeDwellSecs: Double,
+        leaveTs: Double,
+        blocksJson: String,
+    ) {
+        webView.post {
+            if (!webView.acceptsReaderUpdates || webView.tag != restoreToken) return@post
+            if (!activeDwellSecs.isFinite() || !leaveTs.isFinite()) return@post
+            val blocks = runCatching {
+                gsmBridgeJson.decodeFromString(ListSerializer(GsmCapturedBlock.serializer()), blocksJson)
+            }.getOrNull() ?: return@post
+            if (blocks.isNotEmpty()) {
+                onLines(spine, activeDwellSecs, leaveTs, blocks)
+            }
+        }
+    }
+}
+
 private fun WebView.hideForReaderRestore() {
     animate().cancel()
     readerRestoreGenerations[this] = (readerRestoreGenerations[this] ?: 0L) + 1L
@@ -1600,6 +1653,7 @@ private fun releaseReaderWebView(webView: HoshiReaderWebView) {
     webView.removeJavascriptInterface("HoshiReaderPage")
     webView.removeJavascriptInterface("HoshiReaderRestore")
     webView.removeJavascriptInterface("HoshiReaderImage")
+    webView.removeJavascriptInterface("HoshiGsm")
     webView.evaluateJavascript("window.hoshiParagraph?.finishTextAnimation()", null)
     webView.stopLoading()
     (webView.parent as? ViewGroup)?.removeView(webView)
