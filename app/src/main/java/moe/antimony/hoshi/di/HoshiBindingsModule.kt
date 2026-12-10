@@ -11,6 +11,14 @@ import moe.antimony.hoshi.features.dictionary.AndroidDictionarySearchRepository
 import moe.antimony.hoshi.features.dictionary.AndroidDictionaryViewModelRepository
 import moe.antimony.hoshi.features.dictionary.DictionarySearchRepository
 import moe.antimony.hoshi.features.dictionary.DictionaryViewModelRepository
+import moe.antimony.hoshi.features.gsm.GsmBookEvents
+import moe.antimony.hoshi.features.gsm.GsmHttpClient
+import moe.antimony.hoshi.features.gsm.GsmLineStore
+import moe.antimony.hoshi.features.gsm.GsmRepository
+import moe.antimony.hoshi.features.gsm.GsmSyncScheduler
+import moe.antimony.hoshi.features.gsm.OkHttpGsmHttpClient
+import moe.antimony.hoshi.features.gsm.SqliteGsmLineStore
+import moe.antimony.hoshi.features.gsm.WorkManagerGsmSyncScheduler
 import moe.antimony.hoshi.features.reader.HttpReaderFontRemoteDataSource
 import moe.antimony.hoshi.features.reader.ReaderFontRemoteDataSource
 import moe.antimony.hoshi.features.statistics.AndroidStatisticsRepository
@@ -73,4 +81,20 @@ internal interface HoshiBindingsModule {
     @Binds
     @Singleton
     fun bindReleaseUpdateRepository(repository: GitHubReleaseUpdateRepository): ReleaseUpdateRepository
+
+    @Binds
+    @Singleton
+    fun bindGsmLineStore(store: SqliteGsmLineStore): GsmLineStore
+
+    @Binds
+    @Singleton
+    fun bindGsmHttpClient(client: OkHttpGsmHttpClient): GsmHttpClient
+
+    @Binds
+    @Singleton
+    fun bindGsmSyncScheduler(scheduler: WorkManagerGsmSyncScheduler): GsmSyncScheduler
+
+    @Binds
+    @Singleton
+    fun bindGsmBookEvents(repository: GsmRepository): GsmBookEvents
 }

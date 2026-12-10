@@ -2,6 +2,7 @@ __HOSHI_READER_VIEWPORT_SCRIPT__
 __HOSHI_READER_TEXT_SEMANTICS_SCRIPT__
 __HOSHI_READER_DOM_TEXT_SCRIPT__
 __HOSHI_READER_MEDIA_SEMANTICS_SCRIPT__
+__HOSHI_READER_GSM_SCRIPT__
 
 window.hoshiReader = {
   cueWrappers: new Map(),
@@ -121,6 +122,7 @@ window.hoshiReader = {
     if (token !== this.restoreToken) return;
     this.progressRestored = true;
     this.savedScrollOffset = this.sasayakiScrollPosition();
+    window.hoshiGsm?.continuous.resetSnapshot();
     window.HoshiReaderRestore?.postMessage?.(token);
   },
   scrollToChapterStart: function(root) {
@@ -167,6 +169,7 @@ window.hoshiReader = {
   },
   buildNodeOffsets: function(root = this.chapterRoot()) {
     this.indexChapter(root);
+    window.hoshiGsm?.continuous.invalidateChapter(root);
     // Wrapping/unwrapping moves text nodes and invalidates live CSS Ranges.
     if (window.hoshiHighlights?.searchRange) window.hoshiHighlights.refreshSearchHighlight();
   },
@@ -470,6 +473,8 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
     if (this.progressRestored) {
       if (settled) this.savedScrollOffset = this.sasayakiScrollPosition();
       window.HoshiReaderScroll?.postProgress?.(this.restoreToken, position.chapterIndex, position.progress, settled);
+      if (settled) window.hoshiGsm?.continuous.onScrollSettled();
+      else window.hoshiGsm?.continuous.onScrollTick();
     }
     return position.progress;
   },
@@ -537,6 +542,7 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
     var root = this.chapterRoot(chapterIndex);
     if (!root) return false;
     this.restoreToken = token;
+    window.hoshiGsm?.setRestoreToken?.(token);
     if (window.hoshiSelection) window.hoshiSelection.options.nativeSelectionToken = token;
     this.progressRestored = false;
     this.cancelScrollReports();
@@ -579,6 +585,11 @@ __HOSHI_READER_SASAYAKI_SCRIPT__
     return Math.abs(after - before) > 1 ? "scrolled" : "limit";
   }
 };
+window.hoshiGsm?.configure({
+  mode: 'continuous',
+  enabled: __HOSHI_GSM_ENABLED__,
+  restoreToken: __HOSHI_RESTORE_TOKEN_LITERAL__
+});
 __HOSHI_HIGHLIGHTS_SCRIPT__
 window.hoshiReader.initialize = function() {
   if (window.hoshiReader.didInitialize) return;

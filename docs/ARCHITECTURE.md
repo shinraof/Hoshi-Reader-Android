@@ -24,6 +24,7 @@ Names without an extension are searchable types, not necessarily filenames.
 | EPUB parsing, search text, counts | `epub/EpubBookParser.kt`, `epub/ReaderTextFilter.kt`, `app/src/main/rust/hoshiepub/` (repo root) | Rust/UniFFI parser boundary and Kotlin reader models |
 | Bookshelf, covers | `features/bookshelf/`, `BookCoverThumbnailStore` | Shelf UI/repository and persistent cover derivatives |
 | Reading statistics | `epub/BookStatisticsStore.kt`, `features/statistics/` | Session transactions, archives, aggregation and dashboard state |
+| GameSentenceMiner sync | `features/gsm/GsmRepository.kt`, `SqliteGsmLineStore.kt`, `GsmSettingsRepository.kt`, `OkHttpGsmHttpClient.kt`, `GsmSyncWorker.kt`, `GsmProtocol.kt` | Silent read-line capture, cross-platform UUIDv5/identifier compatibility, local SQLite queue, LAN/Tailscale batch upload, WorkManager retry, CSV export and re-read cycles |
 | Reader lifecycle, progress, restore | `features/reader/ReaderWebView.kt`, `features/reader/ReaderChapterWebView.kt`, `features/reader/ReaderWebViewStateHolder.kt` | WebView attachment, document generations, navigation and accepted position |
 | Reader page counts and position labels | `ReaderPageCounter`, `ReaderPageMeasurementCoordinator`, `ReaderPageMeasurementScheduler`, `ReaderPageMeasurer`, `ReaderPageMeasurementResources`, `ReaderPageIndex`, `ReaderPageCountRepository` in `features/reader/` | Reader-scoped measurement, layout cache and character/page conversion |
 | Reader commands and resources | `ReaderPaginationScripts.kt`, `ReaderScriptTemplate.kt`, `ReaderWebAssets.kt`, `ReaderWebResourceBridge.kt` in `features/reader/` | Typed commands, asset composition and safe resource loading |
@@ -320,9 +321,11 @@ Validation guidance and failure injection methods are in
 
 ## Network and credential boundaries
 
-- `network/PrivateHttpHost.kt` is shared by AnkiConnect URL validation and
-  `TtsCustomSource`: internet hosts require HTTPS; HTTP is limited to the accepted
-  private/local hosts. Custom TTS retains proxy path prefixes and rejects embedded
+- `network/PrivateHttpHost.kt` is shared by AnkiConnect URL validation,
+  `TtsCustomSource`, and `GsmUrlValidator`: internet hosts require HTTPS; HTTP
+  is limited to accepted private/local/Tailscale (`100.64.0.0/10`, `.ts.net`)
+  hosts. Custom TTS retains proxy path prefixes and rejects embedded
+  credentials/query/fragment in its base URL; GSM rejects embedded
   credentials/query/fragment in its base URL.
 - `OnlineTtsTransport` disables redirects, uses normal TLS verification and
   cancels the active HTTP call/socket with coroutine cancellation. It redacts
@@ -357,6 +360,7 @@ and copying an asset snapshot creates independent template caches.
 | `reader-paginated.js` | Columns, snapping, page metrics, page-start measurement, current page and restore | Paginated |
 | `reader-continuous.js` | Book scrolling, visible section, chapter-local text indexes and position restore | Continuous |
 | `reader-paragraph.js` | iOS paragraph splitting/centering, cross-column fragments, Range reveal and current-page cue IDs | Paginated when paragraph mode is enabled |
+| `reader-gsm.js` | DOM-walk block indexing, paginated Y/X visibility capture, continuous scroll tick/settle capture, dwell timing and `HoshiGsm` bridge | Paginated and continuous (suppressed in measurement-only WebViews) |
 | `reader-sasayaki.js`, `highlights.js` | Live-DOM cue presentation and persistent/search highlight operations | Both modes |
 
 ### Prohibited narration-highlighting changes

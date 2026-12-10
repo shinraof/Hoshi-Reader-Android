@@ -61,6 +61,12 @@ internal object ReaderPaginationScripts {
     fun clearSasayakiCueInvocation(): String =
         "window.hoshiReader.clearSasayakiCue()"
 
+    fun gsmSetEnabledInvocation(enabled: Boolean): String =
+        "window.hoshiGsm?.setEnabled($enabled)"
+
+    fun gsmSetActiveInvocation(active: Boolean): String =
+        "window.hoshiGsm?.setActive($active)"
+
     fun didScroll(result: String?): Boolean =
         navigationResult(result) == ReaderNavigationResult.Advanced
 
@@ -84,6 +90,7 @@ internal object ReaderPaginationScripts {
         highlightsJson: String? = null,
         initialFragment: String? = null,
         assets: ReaderWebAssets? = null,
+        gsmEnabled: Boolean = false,
     ): String = shellScriptWithRestoreToken(
         initialProgress = initialProgress,
         settings = settings,
@@ -92,6 +99,7 @@ internal object ReaderPaginationScripts {
         initialFragment = initialFragment,
         restoreToken = "restoreCompleted",
         assets = assets,
+        gsmEnabled = gsmEnabled,
     )
 
     fun shellScriptWithRestoreToken(
@@ -104,6 +112,7 @@ internal object ReaderPaginationScripts {
         assets: ReaderWebAssets? = null,
         measurementOnly: Boolean = false,
         initialChapterIndex: Int = 0,
+        gsmEnabled: Boolean = false,
     ): String {
         val initialRestoreScript = initialFragment?.let { fragment ->
             "window.hoshiReader.jumpToFragment(${fragment.javaScriptStringLiteral()});"
@@ -123,6 +132,7 @@ internal object ReaderPaginationScripts {
         val body = template.render(mapOf(
             "__HOSHI_INITIAL_CHAPTER_INDEX__" to initialChapterIndex.toString(),
             "__HOSHI_RESTORE_TOKEN_LITERAL__" to restoreToken.javaScriptStringLiteral(),
+            "__HOSHI_GSM_ENABLED__" to (if (measurementOnly) "false" else gsmEnabled.toString()),
             "__HOSHI_PARAGRAPH_ENABLED__" to settings.paragraphMode.toString(),
             "__HOSHI_PARAGRAPH_MAX_SENTENCES__" to settings.maxSentencesPerPage.coerceIn(0, 10).toString(),
             "__HOSHI_PARAGRAPH_SPLIT_DIALOGUE__" to settings.splitDialogue.toString(),
@@ -154,6 +164,7 @@ internal data class ReaderPaginationAssetSource(
     val readerDomText: String,
     val readerMediaSemantics: String,
     val highlights: String,
+    val readerGsm: String = "",
 ) {
     private val components: Map<String, String>
         get() = mapOf(
@@ -163,6 +174,7 @@ internal data class ReaderPaginationAssetSource(
             "__HOSHI_READER_TEXT_SEMANTICS_SCRIPT__" to readerTextSemantics,
             "__HOSHI_READER_DOM_TEXT_SCRIPT__" to readerDomText,
             "__HOSHI_READER_MEDIA_SEMANTICS_SCRIPT__" to readerMediaSemantics,
+            "__HOSHI_READER_GSM_SCRIPT__" to readerGsm,
             "__HOSHI_READER_PARAGRAPH_SCRIPT__" to paragraph,
         )
     val paginatedTemplate by lazy { ReaderScriptTemplate(paginated, components) }
@@ -182,6 +194,7 @@ internal data class ReaderPaginationAssetSource(
             readerDomText = assets.readerDomTextJs,
             readerMediaSemantics = assets.readerMediaSemanticsJs,
             highlights = assets.highlightsJs,
+            readerGsm = assets.readerGsmJs,
         )
     }
 }
@@ -198,6 +211,7 @@ private object SourceTreeReaderPaginationAssets {
             readerDomText = readSourceAsset("hoshi-web/reader/reader-dom-text.js"),
             readerMediaSemantics = readSourceAsset("hoshi-web/reader/reader-media-semantics.js"),
             highlights = readSourceAsset("hoshi-web/reader/highlights.js"),
+            readerGsm = readSourceAsset("hoshi-web/reader/reader-gsm.js"),
         )
     }
 

@@ -28,6 +28,7 @@ import moe.antimony.hoshi.features.diagnostics.installCrashDiagnostics
 import moe.antimony.hoshi.features.diagnostics.NonfatalDiagnosticsLogger
 import moe.antimony.hoshi.features.diagnostics.WebViewDebuggingSettings
 import moe.antimony.hoshi.features.dictionary.DictionaryAutoUpdateScheduler
+import moe.antimony.hoshi.features.gsm.GsmRepository
 import moe.antimony.hoshi.features.update.UpdateApkCleanup
 import moe.antimony.hoshi.features.update.UpdateScheduler
 import moe.antimony.hoshi.features.update.UpdateStartupSnapshot
@@ -48,6 +49,7 @@ class HoshiApplication : Application(), Configuration.Provider, SingletonImageLo
     @Inject @IoDispatcher internal lateinit var ioDispatcher: CoroutineDispatcher
     @Inject internal lateinit var bookRepository: Lazy<BookRepository>
     @Inject internal lateinit var bookCoverThumbnailStore: Lazy<BookCoverThumbnailStore>
+    @Inject internal lateinit var gsmRepository: Lazy<GsmRepository>
 
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder()
@@ -67,6 +69,7 @@ class HoshiApplication : Application(), Configuration.Provider, SingletonImageLo
         updateScheduler.get().sync()
         dictionaryAutoUpdateScheduler.get().registerProcessForegroundChecks()
         googleDriveSyncLifecycle.get().register()
+        gsmRepository.get().syncPendingOnStartupIfConfigured()
     }
 
     override fun newImageLoader(context: Context): ImageLoader =

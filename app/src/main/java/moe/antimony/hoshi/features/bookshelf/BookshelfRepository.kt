@@ -28,6 +28,7 @@ import moe.antimony.hoshi.epub.EpubBookParser
 import moe.antimony.hoshi.epub.LegacyBookMigrationProgress
 import moe.antimony.hoshi.epub.isUuidString
 import moe.antimony.hoshi.epub.resolveImportedRenamedTitle
+import moe.antimony.hoshi.features.gsm.GsmBookEvents
 import moe.antimony.hoshi.features.sync.GoogleDriveSyncManager
 import moe.antimony.hoshi.features.sync.syncKey
 import moe.antimony.hoshi.features.sync.StatisticsSyncMode
@@ -117,6 +118,7 @@ internal class AndroidBookshelfRepository @Inject constructor(
     private val ttuBookDataConverter: TtuBookDataConverter,
     private val bookParser: EpubBookParser,
     private val bookCoverThumbnailStore: BookCoverThumbnailStore,
+    private val gsmBookEvents: GsmBookEvents,
     @param:CacheDir private val cacheDir: File,
     @param:IoDispatcher private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) : BookshelfRepository {
@@ -308,17 +310,38 @@ internal class AndroidBookshelfRepository @Inject constructor(
 
     override suspend fun markRead(entry: BookEntry) = bookRepository.markRead(entry.root)
 
-    override suspend fun markUnread(entry: BookEntry) = bookRepository.markUnread(entry.root)
+    override suspend fun markUnread(entry: BookEntry) {
+        bookRepository.markUnread(entry.root)
+        gsmBookEvents.onBookMarkedUnread(entry.root.name, entry.displayTitle)
+    }
 
-    override suspend fun renameBook(entry: BookEntry, title: String?) = withContext(ioDispatcher) {
-        val metadata = bookRepository.loadMetadata(entry.root) ?: entry.metadata
-        bookRepository.saveMetadata(entry.root, metadata.copy(renamedTitle = title, modified = System.currentTimeMillis()))
+    override suspend fun renameBook(entry: BookEntry, title: String?) {
+        val updated = withContext(ioDispatcher) {
+            val metadata = bookRepository.loadMetadata(entry.root) ?: entry.metadata
+            metadata.copy(renamedTitle = title, modified = System.currentTimeMillis()).also {
+                bookRepository.saveMetadata(entry.root, it)
+            }
+        }
+        gsmBookEvents.onBookRenamed(entry.root.name, updated.displayTitle)
     }
 
     override suspend fun stripPublisherTags(
         candidates: List<BookTitleTagCleanupCandidate>,
-    ): BookTitleTagCleanupResult = bookRepository.stripPublisherTags(candidates) { keys ->
-        hoshiSync.store.handleBooksChange(keys)
+    ): BookTitleTagCleanupResult {
+        val changedKeys = mutableListOf<String>()
+        val result = bookRepository.stripPublisherTags(candidates) { keys ->
+            changedKeys += keys
+            hoshiSync.store.handleBooksChange(keys)
+        }
+        if (changedKeys.isNotEmpty()) {
+            val candidatesByKey = candidates.associateBy { it.root.name.syncKey() }
+            for (key in changedKeys) {
+                val candidate = candidatesByKey[key] ?: continue
+                val updatedTitle = bookRepository.loadMetadata(candidate.root)?.displayTitle ?: candidate.afterTitle
+                gsmBookEvents.onBookRenamed(candidate.root.name, updatedTitle)
+            }
+        }
+        return result
     }
 
     override suspend fun setBookProfile(entry: BookEntry, profileId: String?) = withContext(ioDispatcher) {

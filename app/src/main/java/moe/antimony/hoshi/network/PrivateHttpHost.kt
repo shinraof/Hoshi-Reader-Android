@@ -4,6 +4,7 @@ internal fun String.isPrivateHttpHost(): Boolean =
     this == "localhost" ||
         endsWith(".localhost") ||
         endsWith(".local") ||
+        endsWith(".ts.net") ||
         isPrivateIpv4Literal() ||
         isPrivateIpv6Literal()
 
@@ -16,6 +17,7 @@ private fun String.isPrivateIpv4Literal(): Boolean {
         octets[0] == 127 ||
         octets[0] == 192 && octets[1] == 168 ||
         octets[0] == 172 && octets[1] in 16..31 ||
+        octets[0] == 100 && octets[1] in 64..127 ||
         octets[0] == 169 && octets[1] == 254
 }
 

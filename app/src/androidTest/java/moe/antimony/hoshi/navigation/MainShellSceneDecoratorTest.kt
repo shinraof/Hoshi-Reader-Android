@@ -89,6 +89,7 @@ class MainShellSceneDecoratorTest {
                     AppRoute.DictionaryRoute -> Text("Dictionary content")
                     AppRoute.StatisticsRoute -> Text("Statistics content")
                     AppRoute.StatisticsSettingsRoute -> Text("Statistics settings content")
+                    AppRoute.GsmSettingsRoute -> Text("GSM settings content")
                     is AppRoute.StatisticsBookRoute -> Text("Statistics book content")
                     AppRoute.SettingsRoute -> Column {
                         Text("Settings content")

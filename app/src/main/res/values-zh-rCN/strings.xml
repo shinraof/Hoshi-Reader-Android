@@ -1308,4 +1308,38 @@
     <string name="reader_count_words" comment="Reader progress count unit">词</string>
     <string name="reader_count_pages" comment="Reader progress count unit">页</string>
     <string name="reader_page_measurement_failed">无法计算阅读页数</string>
+    <string name="gsm_title">GameSentenceMiner</string>
+    <string name="gsm_settings_entry_summary">通过局域网或 Tailscale 向 GSM 发送阅读文本行</string>
+    <string name="gsm_section_tracking">文本行追踪</string>
+    <string name="gsm_enable_tracking">启用文本行追踪</string>
+    <string name="gsm_enable_tracking_hint">在翻页或滚动经过文本时静默加入本地队列，并通过局域网或 Tailscale 同步。</string>
+    <string name="gsm_section_connection">服务器连接</string>
+    <string name="gsm_server_url_label">GSM 服务器地址</string>
+    <string name="gsm_server_url_hint">要从 Android 同步，请将 GSM 的 localhost_bind_address 设为 0.0.0.0（或局域网 / Tailscale IP）。</string>
+    <string name="gsm_test_connection">检查连接</string>
+    <string name="gsm_connection_ok">已连接到 GSM。</string>
+    <string name="gsm_connection_failed">无法连接到 GSM</string>
+    <string name="gsm_auto_sync_on_close">关闭书籍时自动同步</string>
+    <string name="gsm_auto_sync_on_startup">启动时同步待发送队列</string>
+    <string name="gsm_section_queue">队列与同步</string>
+    <string name="gsm_queue_summary">%1$d 条待同步 · %2$d 条已同步</string>
+    <string name="gsm_last_synced">上次同步：%1$s</string>
+    <string name="gsm_export_csv">导出 CSV</string>
+    <string name="gsm_sync_none_pending">没有待同步的文本行。</string>
+    <string name="gsm_sync_success">已向 GSM 同步 %1$d 条文本行。</string>
+    <string name="gsm_sync_success_with_warnings">已同步 %1$d 条文本行，共有 %2$d 条警告。</string>
+    <string name="gsm_sync_failed">同步 GSM 行数据失败</string>
+    <string name="gsm_export_success">已导出 %1$d 条记录到 CSV。</string>
+    <string name="gsm_export_failed">导出 GSM CSV 失败</string>
+    <string name="gsm_section_books">已追踪书籍</string>
+    <string name="gsm_book_summary">第 %1$d 遍 · %2$d 待同步 · %3$d 已同步</string>
+    <string name="gsm_book_synced_name">GSM 名称：%1$s</string>
+    <string name="gsm_reread_action">重读</string>
+    <string name="gsm_reread_confirm_title">开始重读？</string>
+    <string name="gsm_reread_confirm_message">要开始第 %1$d 遍阅读“%2$s”吗？后续文本行会使用新的 GSM 标识，从而在计入重读的同时避免与前几遍重复统计。</string>
+    <string name="gsm_operation_failed">GSM 操作失败</string>
+    <string name="gsm_url_error_empty">请输入有效的 GSM 地址。</string>
+    <string name="gsm_url_error_invalid">请输入有效的 http:// 或 https:// GSM 地址。</string>
+    <string name="gsm_url_error_public_http">已拦截公网 HTTP GSM 地址。公网主机请使用 HTTPS，或改用局域网 / Tailscale 地址。</string>
+    <string name="gsm_url_error_credentials_or_query">GSM 地址不能包含凭据、查询参数或片段。</string>
 </resources>

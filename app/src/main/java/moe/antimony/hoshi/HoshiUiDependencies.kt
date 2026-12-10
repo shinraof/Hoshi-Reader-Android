@@ -13,6 +13,8 @@ import moe.antimony.hoshi.features.audio.AudioRequestHandler
 import moe.antimony.hoshi.features.audio.LocalAudioRepository
 import moe.antimony.hoshi.features.backup.HoshiBackupRepository
 import moe.antimony.hoshi.features.dictionary.DictionarySettingsRepository
+import moe.antimony.hoshi.features.gsm.GsmRepository
+import moe.antimony.hoshi.features.gsm.GsmSettingsRepository
 import moe.antimony.hoshi.features.reader.ReaderBookDocumentCache
 import moe.antimony.hoshi.features.reader.ReaderPageCountRepository
 import moe.antimony.hoshi.features.reader.ReaderFontManager
@@ -66,6 +68,8 @@ internal class HoshiUiDependencies @Inject constructor(
     private val updateSchedulerProvider: Lazy<UpdateScheduler>,
     private val profileRepositoryProvider: Lazy<ProfileRepository>,
     private val profileActivationServiceProvider: Lazy<ProfileActivationService>,
+    private val gsmRepositoryProvider: Lazy<GsmRepository>,
+    private val gsmSettingsRepositoryProvider: Lazy<GsmSettingsRepository>,
 ) {
     val appScope: CoroutineScope get() = appScopeProvider.get()
     val bookRepository: BookRepository get() = bookRepositoryProvider.get()
@@ -97,6 +101,8 @@ internal class HoshiUiDependencies @Inject constructor(
     val updateScheduler: UpdateScheduler get() = updateSchedulerProvider.get()
     val profileRepository: ProfileRepository get() = profileRepositoryProvider.get()
     val profileActivationService: ProfileActivationService get() = profileActivationServiceProvider.get()
+    val gsmRepository: GsmRepository get() = gsmRepositoryProvider.get()
+    val gsmSettingsRepository: GsmSettingsRepository get() = gsmSettingsRepositoryProvider.get()
 }
 
 internal val LocalHoshiUiDependencies = staticCompositionLocalOf<HoshiUiDependencies> {

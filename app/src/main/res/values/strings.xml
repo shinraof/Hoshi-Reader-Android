@@ -1330,4 +1330,39 @@
     <string name="reader_count_words" comment="Reader progress count unit">Words</string>
     <string name="reader_count_pages" comment="Reader progress count unit">Pages</string>
     <string name="reader_page_measurement_failed">Could not calculate reader pages</string>
+    <string name="gsm_title">GameSentenceMiner</string>
+    <string name="gsm_settings_entry_summary">Send read lines to GSM over LAN or Tailscale</string>
+    <string name="gsm_section_tracking">Line Tracking</string>
+    <string name="gsm_enable_tracking">Enable Line Tracking</string>
+    <string name="gsm_enable_tracking_hint">Silently queues text lines as you turn or scroll past them and syncs over LAN or Tailscale.</string>
+    <string name="gsm_section_connection">Server Connection</string>
+    <string name="gsm_server_url_label">GSM Server URL</string>
+    <string name="gsm_server_url_placeholder" translatable="false">http://192.168.1.10:7275</string>
+    <string name="gsm_server_url_hint">Set GSM\'s localhost_bind_address to 0.0.0.0 (or your LAN/Tailscale IP) to sync from Android.</string>
+    <string name="gsm_test_connection">Check Connection</string>
+    <string name="gsm_connection_ok">Connected to GSM.</string>
+    <string name="gsm_connection_failed">Could not reach GSM</string>
+    <string name="gsm_auto_sync_on_close">Auto-sync on Book Close</string>
+    <string name="gsm_auto_sync_on_startup">Sync Pending on Startup</string>
+    <string name="gsm_section_queue">Queue &amp; Sync</string>
+    <string name="gsm_queue_summary">%1$d pending · %2$d synced</string>
+    <string name="gsm_last_synced">Last synced: %1$s</string>
+    <string name="gsm_export_csv">Export CSV</string>
+    <string name="gsm_sync_none_pending">No pending lines to sync.</string>
+    <string name="gsm_sync_success">Synced %1$d lines to GSM.</string>
+    <string name="gsm_sync_success_with_warnings">Synced %1$d lines with %2$d warnings.</string>
+    <string name="gsm_sync_failed">Failed to sync GSM lines</string>
+    <string name="gsm_export_success">Exported %1$d rows to CSV.</string>
+    <string name="gsm_export_failed">Failed to export GSM CSV</string>
+    <string name="gsm_section_books">Tracked Books</string>
+    <string name="gsm_book_summary">Read #%1$d · %2$d pending · %3$d synced</string>
+    <string name="gsm_book_synced_name">GSM name: %1$s</string>
+    <string name="gsm_reread_action">Re-read</string>
+    <string name="gsm_reread_confirm_title">Start Re-read?</string>
+    <string name="gsm_reread_confirm_message">Start read #%1$d for \"%2$s\"? Future lines will get new GSM identifiers so re-reading counts without double-counting earlier reads.</string>
+    <string name="gsm_operation_failed">GSM operation failed</string>
+    <string name="gsm_url_error_empty">Enter a valid GSM URL.</string>
+    <string name="gsm_url_error_invalid">Enter a valid http:// or https:// GSM URL.</string>
+    <string name="gsm_url_error_public_http">Public GSM HTTP URLs are blocked. Use HTTPS for internet hosts or a LAN/Tailscale address.</string>
+    <string name="gsm_url_error_credentials_or_query">GSM URL cannot contain credentials, query parameters, or fragments.</string>
 </resources>
